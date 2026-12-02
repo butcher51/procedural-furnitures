@@ -3,6 +3,7 @@ import * as cabinetChecks from './cabinet-checks.js';
 import { frontRegions } from '../../src/furniture/desk/layout.js';
 import { leanFront, zCentre } from '../../src/furniture/shelf/layout.js';
 import * as wave3 from './wave3-checks.js';
+import { WARDROBE_CHECKS } from './wardrobe-checks.js';
 
 const CENTRED_TOLERANCE = 0.002;
 const ABOVE_SEAT = 0.02;
@@ -461,5 +462,5 @@ TYPE_RULES.rug = {
 
 TYPE_RULES.wardrobe = {
   maxSize: { width: 2.32, height: 2.26, depth: 0.78 },
-  checks: [centredInX, wave3.wardrobeStyleWindow, wave3.wardrobeMaterialsAtMost4],
+  checks: [centredInX, wave3.wardrobeStyleWindow, wave3.wardrobeMaterialsAtMost4, ...WARDROBE_CHECKS],
 };

@@ -129,7 +129,7 @@ test('wardrobe: shape, base and front params respect the spec ranges', () => {
     if (p.topKind === 'flush') assert.equal(p.topOverhang, 0);
     if (p.topKind === 'flush' || p.topKind === 'overhang') inRange(p, 'topThickness', 0.018, 0.03);
     if (p.topKind === 'cornice' || p.topKind === 'pediment') inRange(p, 'crownHeight', p.style === 'armoire' ? 0.08 : 0.05, p.style === 'armoire' ? 0.14 : 0.08);
-    if (p.topKind === 'pediment') inRange(p, 'pedimentRise', 0.06 - 1e-9, 0.15);
+    if (p.topKind === 'pediment') inRange(p, 'pedimentRise', 0.1 - 1e-9, 0.18);
     if (p.style === 'armoire') assert.ok(p.topKind !== 'flush' && p.legHeight >= 0.06 - 1e-9, `${p.seed}: armoire needs a crown and a raised base`);
     if (p.style === 'armoire' && p.topKind !== 'overhang') assert.ok(p.crownHeight >= 0.06);
     if (p.baseKind === 'legs' || p.baseKind === 'frameLegs') {
@@ -173,9 +173,9 @@ test('wardrobe: hardware, finish and roles respect the deferred-issue rules', ()
     }
     inRange(p, 'handleY', 0.95, 1.15);
     if (p.doorHandle === 'knob') inRange(p, 'knobDiameter', 0.032, 0.042);
-    if (p.doorHandle === 'ring') inRange(p, 'ringDiameter', 0.04, 0.055);
+    if (p.doorHandle === 'ring') inRange(p, 'ringDiameter', 0.05, 0.065);
     if (p.hardwareFinish !== 'none' && p.hardwareFinish !== 'front') {
-      assert.ok(Math.abs(lightness(p.roles.hardware) - lightness(p.roles.front)) >= 0.25 - 1e-9, `${p.seed}: ${p.roles.hardware} on ${p.roles.front}`);
+      assert.ok(Math.abs(lightness(p.roles.hardware) - lightness(p.roles.front)) >= 0.3 - 1e-9, `${p.seed}: ${p.roles.hardware} on ${p.roles.front}`);
       if (p.hardwareFinish === 'wood') assert.equal(keyKind(p.roles.hardware), 'wood');
     }
     if (p.interiorVisible) assert.ok(p.roles.decor && p.mirrorDoors === 'none');
@@ -183,6 +183,23 @@ test('wardrobe: hardware, finish and roles respect the deferred-issue rules', ()
     if (p.mirrorDoors !== 'none') assert.ok(p.roles.mirror);
   }
   assert.ok(plain / woodDoors >= 0.55, `plain grain share ${plain / woodDoors}`);
+});
+
+test('wardrobe: review round 1 rules hold', () => {
+  for (const p of all) {
+    assert.notEqual(p.grain, 'bold');
+    assert.equal(p.grainMode, 'classic');
+    if (p.style === 'rack') continue;
+    if (p.look === 'barn' && p.frontFinish === 'metal') assert.ok(oklch(keyColor(p.roles.front)).L >= 0.4, `${p.seed}: dark barn front ${p.roles.front}`);
+    if (p.frontFinish === 'accent' || p.frontFinish === 'painted') {
+      assert.ok(oklch(keyColor(p.roles.front)).L >= 0.3, `${p.seed}: dark front`);
+      if (p.frontFinish === 'accent') assert.ok(Math.abs(lightness(p.roles.front) - lightness(p.roles.body)) >= 0.1 - 1e-9, `${p.seed}: accent too close to body`);
+    }
+    if (p.interiorVisible) assert.ok(p.insertKind === 'none' || p.insertKind === 'paper', `${p.seed}: hidden insert ${p.insertKind}`);
+    if (p.mirrorDoors === 'centre') assert.ok(p.insertKind === 'none' || p.insertKind === 'mirror');
+    if (p.insertKind !== 'none') assert.ok(p.roles.insert, `${p.seed}: ${p.insertKind} insert has no role`);
+    if (p.look === 'flush' && p.insertKind !== 'none') assert.ok(p.paneMaterials.includes('insert'), `${p.seed}: insert never shows`);
+  }
 });
 
 test('wardrobe: style signatures hold', () => {

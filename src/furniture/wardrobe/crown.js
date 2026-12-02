@@ -4,7 +4,7 @@ import { grainAlong } from '../../core/patterns.js';
 
 export const PEDIMENT_SHOULDER = 0.012;
 export const PEDIMENT_THICKNESS = 0.025;
-export const PEDIMENT_SHARE = 0.8;
+export const PEDIMENT_SHARE = 0.68;
 const STEP_HEIGHTS = [0, 0.35, 0.7, 1];
 const STEP_PROJECTIONS = [0.35, 0.7, 1];
 const COVE_STEPS = 4;
@@ -35,14 +35,14 @@ export function corniceProfile(depth, height, projection, { kind = 'stepped' } =
 
 export function buildCornice(p, depth, mat) {
   const kind = p.look === 'provincial' || p.look === 'cottage' ? 'cove' : 'stepped';
-  const width = p.width + 2 * p.crownProjection;
+  const width = p.width;
   const mesh = new THREE.Mesh(extrudeProfile(corniceProfile(depth, p.crownHeight, p.crownProjection, { kind }), width, Math.min(0.004, p.crownHeight * 0.1), 'side'), mat);
   mesh.position.y = p.height - p.crownHeight;
   return grainAlong(mesh, 'x');
 }
 
 export function buildPediment(p, depth, mat) {
-  const width = (p.width + 2 * p.crownProjection) * PEDIMENT_SHARE;
+  const width = p.width * PEDIMENT_SHARE;
   const mesh = new THREE.Mesh(extrudeProfile(archTopShape(width, p.pedimentRise + PEDIMENT_SHOULDER, p.pedimentRise, 8), PEDIMENT_THICKNESS, 0.003, 'front'), mat);
   mesh.position.set(0, p.height, depth / 2 + p.crownProjection - PEDIMENT_THICKNESS / 2);
   return grainAlong(mesh, 'x');
