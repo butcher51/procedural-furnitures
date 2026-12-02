@@ -103,7 +103,9 @@ function legsBase(style, t, d) {
   if (style === 'coffee') legThickness = Math.min(legThickness, 0.13 * legHeight);
   const legSides = legProfile === 'turned' ? 8 : pickU(uSides, [[4, 0.5], [6, 0.25], [8, 0.25]]);
   const legTaper = legProfile === 'tapered' ? lerp([0.5, 0.75], uTaper) : legProfile === 'splayed' ? lerp([0.55, 0.8], uTaper) : 1;
-  const hasApron = legProfile === 'turned' || uApron < APRON_CHANCE[style];
+  const hasShelf = style !== 'dining' && uShelf < SHELF_CHANCE[style];
+  const bracketedCoffee = style === 'coffee' && (topShape === 'round' || hasShelf) && !rectLike;
+  const hasApron = legProfile === 'turned' || (uApron < APRON_CHANCE[style] && !bracketedCoffee);
   if (style === 'dining' && !hasApron) legThickness = Math.max(legThickness, 0.06);
   const edgeCap = Math.max(0.012, MAX_LEG_EDGE[style] - 1.2 * legThickness);
   const overhang = Math.min(lerp(OVERHANG[style], uOverhang) * (topShape === 'round' ? 0.5 : 1), edgeCap, 0.2 * Math.min(topLength, topDepth));
@@ -112,7 +114,6 @@ function legsBase(style, t, d) {
   let apronHeight = lerp(APRON_HEIGHT[style], uApronH);
   apronHeight = style === 'dining' ? Math.min(apronHeight, legHeight - 0.6) : Math.min(apronHeight, 0.35 * legHeight);
   const apronThickness = lerp([0.018, 0.025], uApronT);
-  const hasShelf = style !== 'dining' && uShelf < SHELF_CHANCE[style];
   let stretcher = pickU(uStretch, STRETCHER_WEIGHTS[style]);
   if (stretcher === 'h' && legCount !== 4) stretcher = 'perimeter';
   if (hasShelf) stretcher = 'none';

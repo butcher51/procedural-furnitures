@@ -273,6 +273,7 @@ export function footrestApplies(p) {
 function footrestFor(r, style, s) {
   if (style === 'milking' || style === 'drum') return { ...NEUTRAL_FOOTREST };
   let kind = weightedPick(r, FOOTREST_KINDS[style]);
+  if (style === 'diner' && s.seatHeight >= 0.72) kind = 'pedestalRing';
   if ((kind === 'perimeter' || kind === 'h') && s.legCount !== 4) kind = 'ring';
   if (style === 'slab' && s.slabCutout === 'none') kind = 'stretcher';
   const offset = r.range(0.4, 0.47);
