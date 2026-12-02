@@ -245,7 +245,7 @@ const injected = (kind) =>
   injectPattern({ uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }, kind, {});
 
 test('the eight wave-2 kinds keep identical GLSL, uniforms and program keys', () => {
-  const glsl = { wood: '1u9w2lu', dots: '199ubnt', floral: 'co528a', gingham: 'nzk5p8', ticking: 'mvbpab', herringbone: '1pg3u7r', terrazzo: '1s4m0u9', linen: 'txkgqe' };
+  const glsl = { wood: '10qz05o', dots: '199ubnt', floral: 'co528a', gingham: 'nzk5p8', ticking: 'mvbpab', herringbone: '1pg3u7r', terrazzo: '1s4m0u9', linen: 'txkgqe' };
   for (const [kind, hash] of Object.entries(glsl)) {
     const shader = injected(kind);
     assert.equal(hashString(`${shader.vertexShader}\n${shader.fragmentShader}`).toString(36), hash, kind);

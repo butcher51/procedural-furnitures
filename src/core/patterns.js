@@ -98,7 +98,7 @@ vec3 patWood(vec3 pos, vec3 g, float px) {
   float sweep = patNoise3(vec3(along * 0.9, q * 1.6) + uPatSeed * 29.0) - 0.5;
   float r = length(q - centre - along * tilt);
   float flame = patNoise3(vec3(along * 2.2, q * 3.0) + uPatSeed * 61.0) - 0.5;
-  r += r * flame * (0.25 + 0.35 * uPatP.z);
+  r += min(r, 0.1) * flame * (0.25 + 0.35 * uPatP.z);
   r += warp * spacing * (1.0 + 5.0 * uPatP.z) + sweep * spacing * (1.5 + 5.0 * uPatP.z);
   r += spacing * 1.7 * (patNoise3(vec3(r / spacing * 0.17, along * 0.5, uPatSeed * 41.0)) - 0.5);
   float ft = fract(r / spacing);
@@ -117,9 +117,10 @@ vec3 patWood(vec3 pos, vec3 g, float px) {
   vec3 late = uPatB;
   vec3 light = uPatA + (uPatC - uPatA) * k;
   vec3 col = mix(uPatA, light, smoothstep(0.35, 0.85, tone) * 0.8);
-  col = mix(col, late, band * 0.7);
+  float contrast = mix(0.6, 1.0, smoothstep(0.2, 0.6, uPatP.z));
+  col = mix(col, late, band * 0.7 * contrast);
   float zone = smoothstep(0.45, 0.75, patNoise3(vec3(r / (spacing * 4.0), along * 0.4, uPatSeed * 17.0)));
-  col = mix(col, late, zone * 0.4 * patFade(px / (spacing * 4.0), 0.25, 0.6));
+  col = mix(col, late, zone * 0.4 * contrast * patFade(px / (spacing * 4.0), 0.25, 0.6));
   float f = ((fib - 0.5) * fibFade + (streak - 0.5) * 0.45 * streakFade) * uPatP.y;
   col = f > 0.0 ? mix(col, light, f * 0.7) : mix(col, late, -f * 0.9);
   return col;
