@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { beam, edgeRadius, extrudeProfile, extrudeUp, latheSolid, puffy, strut } from '../../core/geometry.js';
+import { archTopShape, beam, edgeRadius, extrudeProfile, extrudeUp, latheSolid, puffy, strut } from '../../core/geometry.js';
 import { grainAlong } from '../../core/patterns.js';
 import { drapeSheet, pillow } from '../../core/soft.js';
 import { buildFramedPanel, buildLegs, turnedPost } from '../../core/supports.js';
@@ -25,18 +25,6 @@ function slab(mat, { x = 0, y0, y1, z0, z1, w, radius, segments }) {
   const mesh = puffy(w, y1 - y0, z1 - z0, radius, mat, segments);
   mesh.position.set(x, (y0 + y1) / 2, (z0 + z1) / 2);
   return mesh;
-}
-
-export function archTopShape(width, height, rise, steps = 6) {
-  const hw = width / 2;
-  const shoulder = height - rise;
-  const pts = [new THREE.Vector2(-hw, 0), new THREE.Vector2(hw, 0), new THREE.Vector2(hw, shoulder)];
-  for (let i = 1; i < steps; i++) {
-    const a = (i / steps) * Math.PI;
-    pts.push(new THREE.Vector2(Math.cos(a) * hw, shoulder + Math.sin(a) * rise));
-  }
-  pts.push(new THREE.Vector2(-hw, shoulder));
-  return new THREE.Shape(pts);
 }
 
 export function scallopShape(width, depth, count, bulge, steps = 3) {

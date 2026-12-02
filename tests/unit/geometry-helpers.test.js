@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { beam, boxProjectUVs, endPanelShape, extrudeProfile, latheSolid } from '../../src/core/geometry.js';
+import { archTopShape, beam, boxProjectUVs, endPanelShape, extrudeProfile, latheSolid } from '../../src/core/geometry.js';
 import { splitSpan } from '../../src/core/layout.js';
 import { FRAME_COLORS, STONE_TONES, WOODS, pickWood } from '../../src/core/color.js';
 import { createRng } from '../../src/core/rng.js';
@@ -107,6 +107,21 @@ test('endPanelShape: every cut keeps the outline, grounded feet and clamps the c
   const inner = clamped.filter((p) => p.y > 0 && p.y < 0.45);
   assert.ok(near(Math.max(...inner.map((p) => Math.abs(p.x))), 0.12));
   assert.ok(near(Math.max(...inner.map((p) => p.y)), 0.405));
+});
+
+test('archTopShape: square shoulders, round crown, exact extents, steps + 3 points', () => {
+  for (const steps of [4, 6, 8]) {
+    const pts = archTopShape(1.6, 1.2, 0.2, steps).getPoints();
+    assert.equal(pts.length, steps + 3);
+    const box = new THREE.Box2().setFromPoints(pts);
+    assert.ok(near(box.min.x, -0.8) && near(box.max.x, 0.8) && near(box.min.y, 0) && near(box.max.y, 1.2, 0.2 * (1 - Math.cos(Math.PI / steps)) + 1e-9));
+    for (const pt of pts) {
+      if (pt.y > 1.0 + 1e-9) assert.ok(near((pt.x / 0.8) ** 2 + ((pt.y - 1.0) / 0.2) ** 2, 1));
+    }
+    assert.ok(THREE.ShapeUtils.area(pts) > 0);
+  }
+  const even = archTopShape(1.6, 1.2, 0.2).getPoints();
+  assert.ok(even.some((pt) => near(pt.x, 0) && near(pt.y, 1.2)));
 });
 
 test('latheSolid: closed solid from the floor, 2 * sides * (points + 1) triangles', () => {
