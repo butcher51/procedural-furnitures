@@ -255,54 +255,67 @@ export function rotation(yaw, pitch, roll = 0) {
   const cp = Math.cos(-pitch), sp = Math.sin(-pitch);
   const cr = Math.cos(roll), sr = Math.sin(roll);
   return (v) => {
-    let [x, y, z] = v;
-    [x, y] = [x * cr - y * sr, x * sr + y * cr];
-    [y, z] = [y * cp - z * sp, y * sp + z * cp];
-    [x, z] = [x * cy + z * sy, -x * sy + z * cy];
-    return [x, y, z];
+    const x0 = v[0] * cr - v[1] * sr;
+    const y0 = v[0] * sr + v[1] * cr;
+    const y1 = y0 * cp - v[2] * sp;
+    const z1 = y0 * sp + v[2] * cp;
+    return [x0 * cy + z1 * sy, y1, -x0 * sy + z1 * cy];
   };
 }
 
+const colourCache = new Map();
+const scratchColour = new THREE.Color();
+
+function linearColour(hex) {
+  let rgb = colourCache.get(hex);
+  if (!rgb) {
+    scratchColour.set(hex);
+    rgb = [scratchColour.r, scratchColour.g, scratchColour.b];
+    colourCache.set(hex, rgb);
+  }
+  return rgb;
+}
+
 export class FoliageSink {
-  constructor() {
+  constructor({ measureOnly = false } = {}) {
     this.positions = [];
     this.normals = [];
     this.colors = [];
     this.triangles = 0;
-    this.scratch = new THREE.Color();
+    this.measureOnly = measureOnly;
   }
 
   push(a, b, c, hex) {
-    const n = cross(sub(b, a), sub(c, a));
-    const l = Math.hypot(...n) || 1;
-    this.scratch.set(hex);
-    for (const v of [a, b, c]) {
-      this.positions.push(v[0], v[1], v[2]);
-      this.normals.push(n[0] / l, n[1] / l, n[2] / l);
-      this.colors.push(this.scratch.r, this.scratch.g, this.scratch.b);
-    }
+    this.positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     this.triangles++;
+    if (this.measureOnly) return;
+    const e1x = b[0] - a[0], e1y = b[1] - a[1], e1z = b[2] - a[2];
+    const e2x = c[0] - a[0], e2y = c[1] - a[1], e2z = c[2] - a[2];
+    const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    const ux = nx / l, uy = ny / l, uz = nz / l;
+    const [r, g, bl] = linearColour(hex);
+    this.normals.push(ux, uy, uz, ux, uy, uz, ux, uy, uz);
+    this.colors.push(r, g, bl, r, g, bl, r, g, bl);
   }
 
   local(tris, rotate, origin, colourOf) {
-    for (const { p, role } of tris) {
-      const [a, b, c] = p.map((v) => {
-        const w = rotate(v);
-        return [w[0] + origin[0], w[1] + origin[1], w[2] + origin[2]];
-      });
-      this.push(a, b, c, colourOf(role));
-    }
+    const [ox, oy, oz] = origin;
+    const point = (v) => {
+      const w = rotate(v);
+      return [w[0] + ox, w[1] + oy, w[2] + oz];
+    };
+    for (const { p, role } of tris) this.push(point(p[0]), point(p[1]), point(p[2]), colourOf(role));
   }
 
   geometry(geometry, rotate, origin, hex) {
     const pos = geometry.attributes.position;
-    for (let i = 0; i + 2 < pos.count; i += 3) {
-      const [a, b, c] = [i, i + 1, i + 2].map((k) => {
-        const w = rotate([pos.getX(k), pos.getY(k), pos.getZ(k)]);
-        return [w[0] + origin[0], w[1] + origin[1], w[2] + origin[2]];
-      });
-      this.push(a, b, c, hex);
-    }
+    const [ox, oy, oz] = origin;
+    const point = (k) => {
+      const w = rotate([pos.getX(k), pos.getY(k), pos.getZ(k)]);
+      return [w[0] + ox, w[1] + oy, w[2] + oz];
+    };
+    for (let i = 0; i + 2 < pos.count; i += 3) this.push(point(i), point(i + 1), point(i + 2), hex);
   }
 
   build() {

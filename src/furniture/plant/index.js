@@ -4,7 +4,7 @@ import { buildPlant } from './build.js';
 const cm = (m) => `${Math.round(m * 100)} cm`;
 const num = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-const PLANT_LABEL = { monstera: 'monstera', fiddle: 'fiddle-leaf fig', sword: 'snake plant', palm: 'palm', cactus: 'cactus', trailing: 'trailing plant' };
+const PLANT_LABEL = { monstera: 'Monstera', fiddle: 'Fiddle-leaf fig', sword: 'Snake plant', palm: 'Palm', cactus: 'Cactus', trailing: 'Trailing plant' };
 const POT_LABEL = { tapered: 'tapered pot', cylinder: 'cylinder', belly: 'belly urn', bowl: 'bowl', square: 'square planter', footed: 'footed pot' };
 const FORM_LABEL = {
   monstera: { open: 'open', pole: 'moss pole' },
