@@ -11,7 +11,7 @@ const Y = new THREE.Vector3(0, 1, 0);
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const GLOSSY_CERAMIC = 0.4;
 const BOWL_GLOW_SCALE = 0.8;
-const BOWL_COLOUR_SCALE = 0.25;
+const BOWL_COLOUR_SCALE = 0.08;
 
 function makeMaterial(spec, p, kit) {
   const m = kit.materials;

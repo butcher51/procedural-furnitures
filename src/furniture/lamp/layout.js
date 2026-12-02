@@ -10,6 +10,7 @@ export const CANOPY_HEIGHT = 0.025;
 export const PLINTH_MARGIN = 0.03;
 export const ARC_HANG = 0.26;
 export const BARE_HEIGHT = 0.12;
+export const BOWL_LIGHT_LIFT = 0.35;
 
 export const mm = (v) => Math.round(v * 1000) / 1000 + 0;
 const add = (a, b) => a.map((v, i) => v + b[i]);
@@ -179,7 +180,7 @@ export function lampLayout(p) {
     }
     if (kind === 'bowl') {
       setShade([0, bottomY, 0], [0, 1, 0]);
-      layout.light = [0, bottomY + 0.04, 0];
+      layout.light = [0, bottomY + p.shadeHeight + BOWL_LIGHT_LIFT, 0];
       return layout;
     }
     setShade([0, bottomY, 0], [0, 1, 0]);

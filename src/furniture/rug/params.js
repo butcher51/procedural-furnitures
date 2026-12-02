@@ -431,29 +431,35 @@ function dotEdgeClearance(half, spacing, radius, phase) {
   return Math.min(toCentre(half), toCentre(-half)) - radius;
 }
 
-function fitDotSpacing(base, radius, layout, patternSeed) {
-  const seed = patternSeedValue(patternSeed);
-  const phaseX = (seed * 17) % 1;
-  const phaseZ = (seed * 31) % 1;
-  let best = base;
-  let bestScore = -Infinity;
-  for (let i = 0; i <= DOT_FIT_STEPS; i++) {
-    const spacing = round(base * (1 - DOT_FIT_SPREAD + (2 * DOT_FIT_SPREAD * i) / DOT_FIT_STEPS), 0.001);
-    const clearance = Math.min(dotEdgeClearance(layout.fieldHx, spacing, radius, phaseX), dotEdgeClearance(layout.fieldHz, spacing, radius, phaseZ));
-    const score = Math.min(clearance, 0) * 100 - Math.abs(spacing - base);
-    if (score > bestScore) {
-      bestScore = score;
-      best = spacing;
+const DOT_FIT_SEEDS = 160;
+const DOT_MIN_RADIUS = 0.08;
+
+function fitDots(base, radius, layout, patternSeed) {
+  let best = { spacing: base, patternSeed, radius, score: -Infinity, clearance: -1 };
+  for (let k = 0; k < DOT_FIT_SEEDS; k++) {
+    const candidateSeed = k === 0 ? patternSeed : (patternSeed + k * 37) % 10000;
+    const seed = patternSeedValue(candidateSeed);
+    const phaseX = (seed * 17) % 1;
+    const phaseZ = (seed * 31) % 1;
+    for (let i = 0; i <= DOT_FIT_STEPS; i++) {
+      const spacing = round(base * (1 - DOT_FIT_SPREAD + (2 * DOT_FIT_SPREAD * i) / DOT_FIT_STEPS), 0.001);
+      const clearance = Math.min(dotEdgeClearance(layout.fieldHx, spacing, radius, phaseX), dotEdgeClearance(layout.fieldHz, spacing, radius, phaseZ));
+      const score = Math.min(clearance, 0) * 100 - Math.abs(spacing - base) - k * 0.0005;
+      if (score > best.score) best = { spacing, patternSeed: candidateSeed, radius, score, clearance };
     }
+    if (best.clearance >= 0 && k >= 8) break;
   }
+  if (best.clearance < 0) best.radius = Math.max(DOT_MIN_RADIUS, radius + best.clearance - 0.005);
   return best;
 }
 
 function motifSpacing(fieldMotif, spacingRange, spacingU, widthRange, widthU, layout, patternSeed) {
-  if (!spacingRange) return 0;
+  const width = widthRange ? round(lerp(widthRange[0], widthRange[1], widthU), 0.005) : 0;
+  if (!spacingRange) return { spacing: 0, width, patternSeed };
   const base = round(lerp(spacingRange[0], spacingRange[1], spacingU), 0.005);
-  if (fieldMotif !== 'dots') return base;
-  return fitDotSpacing(base, lerp(widthRange[0], widthRange[1], widthU), layout, patternSeed);
+  if (fieldMotif !== 'dots') return { spacing: base, width, patternSeed };
+  const fit = fitDots(base, width, layout, patternSeed);
+  return { spacing: fit.spacing, width: Math.floor(fit.radius * 200) / 200, patternSeed: fit.patternSeed };
 }
 
 function patternParams(style, kind, layout, r) {
@@ -470,7 +476,7 @@ function patternParams(style, kind, layout, r) {
   const axisU = r.next();
   const irregularU = r.next();
   const orderU = r.next();
-  const patternSeed = r.int(0, 9999);
+  const drawnSeed = r.int(0, 9999);
 
   let fieldMotif = weightsAt(motifU, FIELD_MOTIFS[style]);
   if (fieldMotif === 'rings' && kind !== 'round') fieldMotif = style === 'shag' ? 'none' : weightsAt(motifU, { stripes: 0.3, lattice: 0.3, dots: 0.2 });
@@ -494,6 +500,7 @@ function patternParams(style, kind, layout, r) {
   };
   const spacingRange = spacingRanges[fieldMotif];
   const widthRange = widthRanges[fieldMotif];
+  const motif = motifSpacing(fieldMotif, spacingRange, spacingU, widthRange, widthU, layout, drawnSeed);
   const bandedMotif = fieldMotif === 'diamond' || fieldMotif === 'medallion';
   const medallion = fieldMotif === 'medallion';
   const repeat = medallion ? (kind === 'oval' || kind === 'round' ? 1 : clamp(Math.round((0.9 * layout.fieldHx) / layout.fieldHz), kind === 'runner' ? 2 : 1, 4)) : 0;
@@ -513,8 +520,8 @@ function patternParams(style, kind, layout, r) {
   return {
     fieldMotif,
     borderMotif,
-    motifSpacing: motifSpacing(fieldMotif, spacingRange, spacingU, widthRange, widthU, layout, patternSeed),
-    motifWidth: widthRange ? round(lerp(widthRange[0], widthRange[1], widthU), 0.005) : 0,
+    motifSpacing: motif.spacing,
+    motifWidth: motif.width,
     motifSteps: steps,
     motifNested: bandedMotif ? nested : 0,
     medallionShape,
@@ -524,7 +531,7 @@ function patternParams(style, kind, layout, r) {
     stripeAxis: stripes ? (kind === 'runner' ? 'x' : axisU < 0.75 ? 'x' : 'z') : null,
     stripeIrregular: stripes && irregularRange ? round(lerp(irregularRange[0], irregularRange[1], irregularU), 0.01) : 0,
     coilOrder: style === 'braided' ? (orderU < 0.6 ? 'banded' : 'random') : 'none',
-    patternSeed,
+    patternSeed: motif.patternSeed,
   };
 }
 

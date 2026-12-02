@@ -25,5 +25,5 @@ function valueNoise(seed, x, z, cell) {
 }
 
 export function pileNoise(seed, x, z) {
-  return 0.7 * valueNoise(seed, x, z, 0.1) + 0.3 * valueNoise(seed + 977, x, z, 0.05);
+  return 0.85 * valueNoise(seed, x, z, 0.16) + 0.15 * valueNoise(seed + 977, x, z, 0.09);
 }
