@@ -70,6 +70,9 @@ export function attachKeys(handlers) {
       case 'f':
         handlers.fullscreen();
         break;
+      case 't':
+        handlers.theme();
+        break;
       case 'p':
         handlers.screenshot();
         break;
