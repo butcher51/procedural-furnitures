@@ -146,8 +146,7 @@ function legInsets(p) {
 function buildCushionRows(p, L, mats, parts, seatLo, seatHi, chaiseRange) {
   const segments = p.cushionSegments;
   const seatDepth = L.zFront - L.seatStart;
-  const armInset = p.armStyle === 'none' ? 0 : 0.006;
-  for (const { center, size } of splitSpan(seatLo + armInset, seatHi - (L.sectional ? 0 : armInset), p.seatCushionCount, p.cushionGap)) {
+  for (const { center, size } of splitSpan(seatLo, seatHi, p.seatCushionCount, p.cushionGap)) {
     parts.push(place(puffy(size, p.seatThickness, seatDepth, p.cushionPuff, mats.surface, segments), center, L.cushionBottom + p.seatThickness / 2, L.zFront - seatDepth / 2, 'seatCushion'));
   }
   if (chaiseRange) {

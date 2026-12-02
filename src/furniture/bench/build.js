@@ -12,8 +12,8 @@ const v2 = (z, y) => new THREE.Vector2(z, y);
 const rad = (deg) => THREE.MathUtils.degToRad(deg);
 
 function offsetGrain(index, along) {
-  const a = Math.sin(index * 12.9898 + 1.7) * 0.35;
-  const b = Math.cos(index * 7.233 + 0.3) * 0.35;
+  const a = Math.sin(index * 12.9898 + 1.7) * 0.05;
+  const b = Math.cos(index * 7.233 + 0.3) * 0.05;
   return along === 'x' ? [1, a, b] : [a, b, 1];
 }
 
