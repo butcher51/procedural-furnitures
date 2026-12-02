@@ -328,7 +328,7 @@ derived with `shade`, like every kind).
 |---|---|---|
 | `plain` | ground only, plus `abrash` and `pile` | abrash, pile |
 | `stripes` | bands mirrored about 0 along `axis` (`c = abs(coord) / spacing`); each period holds 2–3 bands in B/C/D with widths from `width` and, with `irregular > 0`, hashed per period index (rag / kilim rhythm) | spacing, width, axis, irregular |
-| `diamond` | lattice of lozenges centred on the origin (L1 distance in a 45°-rotated cell of `spacing`); `nested` concentric bands B → C → D; `steps > 0` quantises the coordinates to `spacing / steps` first (stepped kilim edge); `width` alone with `nested = 0` = line trellis | spacing, width, steps, nested |
+| `diamond` | lattice of lozenges centred on the origin (L1 distance in a 45°-rotated cell of `spacing`); `nested` concentric bands B → C → D; `steps > 0` quantises the coordinates to `spacing / (2·steps)` first, so `steps` = stair steps per lozenge edge (stepped kilim edge; K3 ruling); `width` alone with `nested = 0` = line trellis | spacing, width, steps, nested |
 | `medallion` | `repeat` centres along x at `(i − (repeat − 1)/2) · 2·fieldX / repeat`; `shape` lozenge (L1, stretched to the field aspect), round (L2) or stepped (L1 quantised); `nested` bands; `corners` adds quarter medallions (0.6·radius, colour C) at (±fieldX, ±fieldZ) | radius, repeat, shape, nested, steps, corners, fieldX, fieldZ |
 | `rings` | bands of `spacing` around the core box `(fieldX − fieldZ, 0)` (circle when fieldX = fieldZ); colours cycle B, C, D, A by ring index | spacing, width, fieldX, fieldZ |
 | all | `abrash`: low-frequency tone drift across x (±0.04 l, hand-dyed wool); `pile`: fine speckle that fades like `linen` | abrash, pile, seed |
