@@ -194,6 +194,15 @@ function platformBase(r, s) {
   };
 }
 
+const backedLegFloor = (s) => (s.hasBack ? 0.17 : 0);
+
+function tameWood(wood) {
+  if (wood.h < 0.085) return wood;
+  return { ...wood, h: wood.h - 0.012, s: wood.s * 0.66 };
+}
+
+const LIGHT_WOOD = 0.5;
+
 function upholsteredBase(r, s) {
   const support = weightedPick(r, { legs: 0.7, sled: 0.3 });
   const maxHeight = s.seatHeight - s.seatThickness - 0.08;
@@ -204,11 +213,11 @@ function upholsteredBase(r, s) {
     const legTaper = r.range(0.55, 0.9);
     const legSplay = r.range(0, 0.02);
     const legInset = limitInset(r.range(0.03, 0.08), s, 0.7 * legSplay + legThickness / 2 + 0.005);
-    const legHeight = Math.min(r.range(0.06, 0.2), maxHeight);
+    const legHeight = Math.min(Math.max(r.range(0.06, 0.2), backedLegFloor(s)), maxHeight);
     return { ...NEUTRAL_BASE, support, legCount, legThickness, legSides, legTaper, legSplay, legInset, legHeight };
   }
   const legInset = limitInset(r.range(0.03, 0.08), s, 0.03);
-  const legHeight = Math.min(r.range(0.12, 0.22), maxHeight);
+  const legHeight = Math.min(Math.max(r.range(0.12, 0.22), backedLegFloor(s)), maxHeight);
   const frameWidth = r.range(0.025, 0.04);
   const frameThickness = r.range(0.025, 0.04);
   return { ...NEUTRAL_BASE, support, legInset, legHeight, frameWidth, frameThickness };
@@ -258,7 +267,8 @@ export function generateBenchParams(g) {
 
   const palette = g.roll('palette', (r) => {
     const fabric = fabricColor(r);
-    const mode = r.pick(HARMONY_MODES);
+    const picked = r.pick(HARMONY_MODES);
+    const mode = picked === 'complement' ? 'analogous' : picked;
     const paint = paintColor(r);
     return { fabric, mode, paint };
   });
@@ -270,10 +280,12 @@ export function generateBenchParams(g) {
 
   const finish = g.roll('finish', (r) => {
     const seatMaterial = weightedPick(r, SEAT_MATERIAL[style]);
-    const wood = pickWood(r);
+    const wood = tameWood(pickWood(r));
     const white = r.chance(0.5);
     const picked = style === 'garden' ? null : weightedPick(r, FRAME_MODE[style]);
-    const frameMode = style === 'garden' ? (seatMaterial === 'wood' ? 'wood' : 'painted') : picked;
+    const rawFrameMode = style === 'garden' ? (seatMaterial === 'wood' ? 'wood' : 'painted') : picked;
+    const whiteOnLight = rawFrameMode === 'white' && seatMaterial === 'wood' && wood.l > LIGHT_WOOD;
+    const frameMode = whiteOnLight ? 'black' : rawFrameMode;
     return { seatMaterial, wood, white, frameMode };
   });
 

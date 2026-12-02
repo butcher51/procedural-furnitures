@@ -133,6 +133,7 @@ export function buildGarden(p, mats) {
   }, { frame: mats.frame, fill: mats.surface });
   back.position.set(0, H, pivotZ);
   back.rotation.x = -angle;
+  back.userData.noShadow = true;
   parts.push(back);
 
   if (p.hasArms) {
