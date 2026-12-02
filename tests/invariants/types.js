@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import * as cabinetChecks from './cabinet-checks.js';
 import { frontRegions } from '../../src/furniture/desk/layout.js';
 import { leanFront, zCentre } from '../../src/furniture/shelf/layout.js';
+import * as wave3 from './wave3-checks.js';
 
 const CENTRED_TOLERANCE = 0.002;
 const ABOVE_SEAT = 0.02;
@@ -441,4 +442,24 @@ function bedHeadAtBack({ partMeshes }) {
 TYPE_RULES.bed = {
   maxSize: { width: 2.35, height: 2.2, depth: 2.4 },
   checks: [bedCentred, bedPillowsOnMattress, bedDuvetClear, bedBunkGuard, bedHeadAtBack],
+};
+
+TYPE_RULES.lamp = {
+  maxSize: { width: 2.0, height: 2.35, depth: 0.85 },
+  checks: [wave3.lampStyleHeightWindow, wave3.lampMaterialsAtMost5, wave3.lampStandIsDisplay, wave3.lampOnStand],
+};
+
+TYPE_RULES.plant = {
+  maxSize: { width: 1.35, height: 2.25, depth: 1.35 },
+  checks: [wave3.foliageAboveFloor, wave3.plantMaterialsAtMost3],
+};
+
+TYPE_RULES.rug = {
+  maxSize: { width: 3.0, height: 0.07, depth: 2.3 },
+  checks: [wave3.rugCentred, wave3.rugFlatOnFloor, wave3.rugFringeOnFloor, wave3.rugColoursReadOnFloor],
+};
+
+TYPE_RULES.wardrobe = {
+  maxSize: { width: 2.32, height: 2.26, depth: 0.78 },
+  checks: [centredInX, wave3.wardrobeStyleWindow, wave3.wardrobeMaterialsAtMost4],
 };

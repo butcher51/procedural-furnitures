@@ -38,6 +38,31 @@ test('grounded and stable catch a lifted or tipping item', () => {
   assert.match(stable(tippingMeshes, boxOf(tippingMeshes), 'test')[0], /outside the floor contact hull/);
 });
 
+const armLamp = () => {
+  const root = new THREE.Group();
+  root.add(box(0.3, 0.04, 0.3, 0, 0.02, 0));
+  root.add(box(0.04, 1.2, 0.04, 0, 0.6, 0));
+  root.add(box(1.4, 0.06, 0.1, 0.7, 1.2, 0));
+  return root;
+};
+
+test('stable uses the balance point instead of the bbox centre when one is given', () => {
+  const meshes = meshesOf(armLamp());
+  const bounds = boxOf(meshes);
+  assert.match(stable(meshes, bounds, 'test')[0], /bbox centre .* outside the floor contact hull/);
+  assert.deepEqual(stable(meshes, bounds, 'test', { x: 0.05, z: 0 }), []);
+  assert.match(stable(meshes, bounds, 'test', { x: 0.5, z: 0 })[0], /balance point \(0\.500, 0\.000\) .* outside the floor contact hull/);
+  assert.match(stable(meshes, bounds, 'test', { x: NaN, z: 0 })[0], /non-finite/);
+});
+
+test('checkInvariants passes definition.balance(params) to stable', () => {
+  const lamp = armLamp();
+  const run = (balance) => checkInvariants({ definition: { id: 'unit-balance', cell: { spacing: 4 }, balance }, params: { arm: 1 }, root: lamp, object: lamp });
+  assert.ok(run(undefined).some((f) => /bbox centre/.test(f)));
+  assert.ok(!run(() => ({ x: 0, z: 0 })).some((f) => /stable/.test(f)));
+  assert.ok(run((p) => ({ x: p.arm, z: 0 })).some((f) => /balance point/.test(f)));
+});
+
 test('convex hull distance is negative inside and positive outside', () => {
   const hull = convexHull([[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0.5]]);
   assert.equal(hull.length, 4);
