@@ -389,6 +389,10 @@ const MIN_HARDWARE_CONTRAST = 0.3;
 const PALE_BODY = 0.75;
 const MIN_FRONT_LIGHTNESS = 0.35;
 const MIN_FRONT_GAP = 0.1;
+const DARK_WOOD = 0.46;
+const BARN_LIFT = 0.26;
+const DARK_PAINT = 0.35;
+const FRONT_LIFT = 0.07;
 const GRAIN_WEIGHTS = { fine: 0.3, plain: 0.7 };
 
 function frontFinishWeights(look, bodyFinish) {
@@ -459,7 +463,7 @@ function generateFinish(g, ctx) {
       ...extra,
       woodName: woodUsed ? f.wood.name : null,
       leatherName: f.leather.name,
-      grain: woodUsed ? pickU(f.uGrain, GRAIN_WEIGHTS) : 'none',
+      grain: woodUsed ? (f.wood.l < DARK_WOOD ? 'fine' : pickU(f.uGrain, GRAIN_WEIGHTS)) : 'none',
       paintSheen,
       bodyColor: colourOf(roles, 'body'),
       frontColor: colourOf(roles, 'front'),
@@ -506,8 +510,10 @@ function generateFinish(g, ctx) {
     return c.hex;
   };
   const accentHex = legible(bodyFinish === 'painted' ? shade(swatch(palette.paint), bodyL < 0.45 ? 0.2 : -0.18).hex : palette.accent, true);
-  const barnFront = key('solid', shade(swatch(FRAME_COLORS.black), 0.38).hex);
-  const frontKey = { match: bodyKey, painted: key('solid', legible(palette.paint, bodyFinish === 'painted')), accent: key('solid', accentHex), metal: barnFront }[frontFinish];
+  const barnFront = key('solid', shade(swatch(FRAME_COLORS.black), BARN_LIFT).hex);
+  const plainFrontKey = { match: bodyKey, painted: key('solid', legible(palette.paint, bodyFinish === 'painted')), accent: key('solid', accentHex), metal: barnFront }[frontFinish];
+  const darkPaintMatch = frontFinish === 'match' && bodyFinish === 'painted' && bodyL < DARK_PAINT;
+  const frontKey = darkPaintMatch ? key('solid', shade(swatch(palette.paint), FRONT_LIFT).hex) : plainFrontKey;
   const crownKey = crownFinish === 'wood' ? key('wood', woodHex) : bodyKey;
   const hardwareKinds = fronts.hasFronts && hardware.drawerHandle !== 'none' && hardware.drawerHandle !== 'cutout' && hardware.drawerHandle !== 'groove';
   const leatherBase = swatch(f.leather.hex);
@@ -524,6 +530,7 @@ function generateFinish(g, ctx) {
     let first = picked;
     if (handle === 'lip') first = look === 'flush' ? 'metal' : keyKind(frontKey) === 'wood' ? 'wood' : 'brass';
     if (handle === 'tab') first = 'leather';
+    if (first === 'metal' && lightnessOf(frontKey) < DARK_PAINT) first = 'brass';
     hardwareFinish = chooseHardware(first, keys, frontKey);
   } else if (fronts.hasFronts && hardware.drawerHandle !== 'none') hardwareFinish = 'front';
   const hardwareKey = hardwareKinds ? keys[hardwareFinish] : null;
