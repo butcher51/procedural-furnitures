@@ -483,7 +483,7 @@ const hueGap = (a, b) => {
 
 const noPaler = (color, maxLightness) => (color.l > maxLightness ? shade(color, maxLightness - color.l) : color);
 
-const clashes = (a, b) => hueGap(a, b) > 0.08 && a.s > 0.14 && b.s > 0.14;
+const clashes = (a, b) => hueGap(a, b) > 0.08 && a.s > 0.1 && b.s > 0.1;
 
 const quietBeside = (color, reference) => (clashes(color, reference) ? capSaturation(color.h, color.s * 0.4, color.l) : color);
 
@@ -504,8 +504,9 @@ function paletteParams(r, style) {
   const accentMode = pickIndex(HARMONY_MODES, r.next());
   const upholsteryMood = weightedPick(r, UPHOLSTERY_MOODS);
   const upholsteryBase = apart(fabricColor(r, { mood: upholsteryMood }), duvet);
-  const duvetLouder = clashes(upholsteryBase, duvet) && duvet.s > upholsteryBase.s;
-  const shownDuvet = duvetLouder ? capSaturation(duvet.h, duvet.s * 0.4, duvet.l) : duvet;
+  const clash = clashes(upholsteryBase, duvet);
+  const duvetLouder = clash && duvet.s > upholsteryBase.s;
+  const shownDuvet = clash ? capSaturation(duvet.h, duvet.s * (duvetLouder ? 0.4 : 0.6), duvet.l) : duvet;
   const upholstery = noPaler(duvetLouder ? upholsteryBase : quietBeside(upholsteryBase, duvet), MAX_UPHOLSTERY_LIGHTNESS);
   return {
     duvetMood,
