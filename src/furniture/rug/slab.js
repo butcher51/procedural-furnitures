@@ -3,6 +3,7 @@ import { pileNoise } from './hash.js';
 
 const COS45 = Math.SQRT1_2;
 const MIN_CROSS_SQUARED = 1e-14;
+const FOCUS_FADE = 0.75;
 const UP = [0, 1, 0];
 const DOWN = [0, -1, 0];
 
@@ -82,7 +83,8 @@ export function ringSlab({ outline, thickness, edgeRadius, zones, cap, profile =
     }
     distances.push(zone.to);
     const stations = distances.map((d, index) => {
-      const jitter = zone.jitter && index > 0 && index < distances.length - 1 ? (x, z) => zone.jitter.amp * Math.max(-0.5, Math.min(0.5, (pileNoise(zone.jitter.seed, x, z) - 0.5) * 2)) : null;
+      const fade = zone.jitter ? 1 - FOCUS_FADE * ((d - from) / (zone.to - from)) ** 2 : 1;
+      const jitter = zone.jitter && index > 0 && index < distances.length - 1 ? (x, z) => fade * zone.jitter.amp * Math.max(-0.5, Math.min(0.5, (pileNoise(zone.jitter.seed, x, z) - 0.5) * 2)) : null;
       return { d, y: heightAt(zone, d), verts: ringAt(d, heightAt(zone, d), jitter) };
     });
     return { zone, stations };

@@ -10,6 +10,8 @@ import { CANOPY_HEIGHT, CROSSBAR, bulbProfile, lampLayout, pendantGeometry } fro
 const Y = new THREE.Vector3(0, 1, 0);
 const v3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 const GLOSSY_CERAMIC = 0.4;
+const BOWL_GLOW_SCALE = 0.8;
+const BOWL_COLOUR_SCALE = 0.25;
 
 function makeMaterial(spec, p, kit) {
   const m = kit.materials;
@@ -46,13 +48,16 @@ function createMaterials(p, kit) {
     stand.userData.display = true;
     stand.userData.role = 'stand';
   }
+  const bowl = p.shadeKind === 'bowl';
+  const glow = kit.materials.emissive(p.glowColor, { intensity: Math.min(p.glow, 1 / Math.max(...new THREE.Color(p.glowColor).toArray())) * (bowl ? BOWL_GLOW_SCALE : 1) });
+  if (bowl) glow.color.multiplyScalar(BOWL_COLOUR_SCALE);
   return {
     shade: get(p.roles.shade),
     body: get(p.roles.body),
     hardware: get(p.roles.hardware),
     base: get(p.roles.base),
     stand,
-    glow: kit.materials.emissive(p.glowColor, { intensity: Math.min(p.glow, 1 / Math.max(...new THREE.Color(p.glowColor).toArray())) }),
+    glow,
   };
 }
 
@@ -245,9 +250,7 @@ function buildArc(p, layout, mats) {
     disc.position.set(arc.xBase, p.baseHeight / 2, 0);
     parts.push(disc);
   }
-  parts.push(tube(arc.points.map(([x, y]) => new THREE.Vector3(x, y, 0)), p.stemRadius, 6, mats.body, false, 56));
-  const end = arc.points[arc.points.length - 1];
-  parts.push(line([end[0], end[1], 0], [arc.xShade, layout.socket.to[1] - 0.01, 0], p.stemRadius, 6, mats.body));
+  parts.push(tube(arc.points.map(([x, y]) => new THREE.Vector3(x, y, 0)), p.stemRadius, 6, mats.body, false, 72));
   return parts;
 }
 
