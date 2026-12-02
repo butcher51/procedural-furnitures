@@ -17,6 +17,11 @@ function tag(object, name) {
   return object;
 }
 
+function quiet(object) {
+  object.userData.noShadow = true;
+  return object;
+}
+
 function bar(a, b, w, t, mat, radius = 0.004) {
   return beam(v3(...a), v3(...b), w, t, radius, mat);
 }
@@ -269,7 +274,7 @@ function fourPosterFrame(p, m, d) {
     return name ? tag(part, name) : part;
   };
   for (const sx of [-1, 1]) {
-    parts.push(post(sx * px, zh, 'headboard'));
+    parts.push(quiet(post(sx * px, zh, 'headboard')));
     parts.push(post(sx * px, zf, null));
   }
   const xr = W / 2 + p.clearance + p.railThickness / 2;
@@ -309,8 +314,8 @@ function fourPosterFrame(p, m, d) {
   if (p.canopy) {
     const cw = Math.min(ps * 0.9, 0.045);
     const y = H - p.canopyRailHeight / 2;
-    for (const z of [zh, zf]) parts.push(bar([-px, y, z], [px, y, z], cw, p.canopyRailHeight, m.frame));
-    for (const sx of [-1, 1]) parts.push(bar([sx * px, y, zh], [sx * px, y, zf], cw, p.canopyRailHeight, m.frame));
+    for (const z of [zh, zf]) parts.push(quiet(bar([-px, y, z], [px, y, z], cw, p.canopyRailHeight, m.frame)));
+    for (const sx of [-1, 1]) parts.push(quiet(bar([sx * px, y, zh], [sx * px, y, zf], cw, p.canopyRailHeight, m.frame)));
   }
   return parts;
 }
@@ -490,7 +495,7 @@ export function buildBed(p, m) {
   const parts = FRAMES[p.style](p, m, d);
   parts.push(...softGoods(p, m, d, { top: p.mattressTop, deckY: p.deckY, seedShift: 0, throwKind: p.throwKind }));
   if (p.style === 'bunk') {
-    parts.push(...softGoods(p, m, d, { top: p.upperMattressTop, deckY: p.upperDeckY, seedShift: 1, throwKind: 'none' }));
+    parts.push(...softGoods(p, m, d, { top: p.upperMattressTop, deckY: p.upperDeckY, seedShift: 1, throwKind: 'none' }).map(quiet));
   }
   const box = new THREE.Box3();
   for (const part of parts) box.expandByObject(part, true);
