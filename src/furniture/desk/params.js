@@ -38,7 +38,7 @@ function generateTop(g, style) {
     const addonDepth = topAddon === 'rail' ? lerp([0.018, 0.022], uAD) : topAddon === 'riser' ? Math.min(lerp([0.2, 0.26], uAD), 0.4 * topDepth) : 0;
     const inlayInset0 = lerp([0.04, 0.08], uInset);
     const inlayDepth = topDepth - 2 * inlayInset0 - (topAddon === 'none' ? 0 : addonDepth + 0.02);
-    const inlay = uInlay < (INLAY_CHANCE[style] ?? 0) && inlayDepth >= 0.25;
+    const inlay = uInlay < (INLAY_CHANCE[style] ?? 0) && inlayDepth >= 0.25 && topAddon !== 'riser';
     const inlayInset = inlay ? inlayInset0 : 0;
     return {
       heightMode, topWidth, topDepth, topHeight, topThickness, topEdge, topExponent, topAddon, addonHeight, addonDepth,
@@ -174,7 +174,7 @@ function panelBase(u, t, L) {
     ...cutFields(u, { none: 0.6, notch: 0.2, arch: 0.2 }), modestyPanel: u.modesty < 0.4, modestyHeight: lerp([0.08, 0.14], u.modestyH),
   };
   const room = 2 * (W / 2 - panelInset - panelThickness) - KNEE_MIN;
-  if (u.layout >= 0.3 || room < 0.3) return out;
+  if (u.layout >= 0.7 || room < 0.3) return out;
   return {
     ...out, pedestalLayout: 'box', pedestalSide: pickU(u.side, { left: 0.4, right: 0.6 }), pedestalWidth: Math.min(lerp([0.34, 0.48], u.pw), room),
     pedestalHeight: lerp([0.1, 0.14], u.ph), pedestalDepth: Math.min(lerp([0.85, 0.92], u.pd) * D, D - 2 * PEDESTAL_SETBACK),
@@ -340,13 +340,17 @@ function generateFinish(g, p) {
     hardwareMode = pickU(f.uHardware, soft ? HARDWARE_WEIGHTS.soft : HARDWARE_WEIGHTS.hard);
   }
   const frontColor = frontMode === 'top' ? topColor : bodyColor;
-  const hardwareColor = {
+  let hardwareColor = {
     none: () => null,
     match: () => frontColor,
     black: () => FRAME_COLORS.black,
     metal: () => FRAME_COLORS.metal,
     brass: () => capSaturation(0.11, 0.5, 0.5).hex,
   }[hardwareMode]();
+  if (hardwareColor && Math.abs(lightness(hardwareColor) - lightness(frontColor)) < 0.2) {
+    hardwareMode = lightness(frontColor) < 0.5 ? 'brass' : 'black';
+    hardwareColor = hardwareMode === 'brass' ? capSaturation(0.11, 0.5, 0.62).hex : FRAME_COLORS.black;
+  }
   return { topFinish, woodName: woodUsed ? wood.name : null, grain, bodyMode, frontMode, hardwareMode, topColor, bodyColor, hardwareColor };
 }
 

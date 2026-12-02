@@ -472,6 +472,20 @@ function besideDuvet(accent, duvet) {
 
 const apart = (color, reference) => (Math.abs(color.l - reference.l) < 0.08 ? shade(color, -0.12) : color);
 
+const MAX_DUVET_LIGHTNESS = 0.72;
+const MAX_FRAME_LIGHTNESS = 0.66;
+const MAX_UPHOLSTERY_LIGHTNESS = 0.66;
+
+const hueGap = (a, b) => {
+  const d = Math.abs(a.h - b.h) % 1;
+  return Math.min(d, 1 - d);
+};
+
+const noPaler = (color, maxLightness) => (color.l > maxLightness ? shade(color, maxLightness - color.l) : color);
+
+const quietBeside = (color, reference) =>
+  hueGap(color, reference) > 0.08 && color.s > 0.14 && reference.s > 0.14 ? capSaturation(color.h, color.s * 0.4, color.l) : color;
+
 function paletteParams(r, style) {
   const duvetMood = weightedPick(r, style === 'bunk' ? DUVET_MOODS.bunk : DUVET_MOODS.default);
   const beddingTone = weightedPick(r, BEDDING_TONES);
@@ -483,12 +497,12 @@ function paletteParams(r, style) {
     beddingTone === 'ivory' ? capSaturation(0.11, lerp([0.18, 0.28], jitterA), lerp([0.86, 0.9], jitterB)) :
     shade(tinted, clamp(tinted.l, 0.74, 0.86) - tinted.l);
   const duvetBase = fabricColor(r, { mood: duvetMood });
-  const duvet = apart(duvetBase, bedding);
+  const duvet = noPaler(apart(duvetBase, bedding), MAX_DUVET_LIGHTNESS);
   const secondaryMode = pickIndex(HARMONY_MODES, r.next());
   const accent = besideDuvet(accentColor(r, duvet), duvet);
   const accentMode = pickIndex(HARMONY_MODES, r.next());
   const upholsteryMood = weightedPick(r, UPHOLSTERY_MOODS);
-  const upholstery = apart(fabricColor(r, { mood: upholsteryMood }), duvet);
+  const upholstery = noPaler(quietBeside(apart(fabricColor(r, { mood: upholsteryMood }), duvet), duvet), MAX_UPHOLSTERY_LIGHTNESS);
   return {
     duvetMood,
     beddingTone,
@@ -559,13 +573,15 @@ function finishParams(r, style, f) {
   const weights = style === 'fourPoster' && f.postProfile === 'thin' ? FRAME_MODES.fourPosterThin : FRAME_MODES[style];
   const frameMode = weightedPick(fixed(t[0]), weights);
   const jitter = (t[1] - 0.5) * 0.06;
-  const frameColor = {
+  const frameBase = {
     wood: () => capSaturation(wood.h, wood.s, wood.l).hex,
     paint: () => paint.hex,
     black: () => shade(swatch(FRAME_COLORS.black), jitter).hex,
     white: () => shade(swatch(FRAME_COLORS.white), jitter).hex,
     metal: () => shade(swatch(FRAME_COLORS.metal), jitter).hex,
   }[frameMode]();
+  const keepsWhite = frameMode === 'white' && style !== 'fourPoster';
+  const frameColor = keepsWhite ? frameBase : noPaler(swatch(frameBase), MAX_FRAME_LIGHTNESS).hex;
   return {
     frameMode,
     frameColor,
