@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createRng } from '../../src/core/rng.js';
 import { buildCarcass, buildFronts, carcassField, FRONT_DEFAULTS, frontPanel, handleContact, handleFromParams, handleSlots, PANEL_SETBACK, panelFrameWidth, planHandles, SLIDING_DEFAULTS, solveFronts, solveSliding } from '../../src/core/fronts.js';
-import { buildHandle, handleTris, HANDLE_DEFAULTS, HANDLE_KINDS, normalizeHandle } from '../../src/core/handles.js';
+import { buildHandle, handleTris, HANDLE_DEFAULTS, HANDLE_KINDS, KNOB_BASE, normalizeHandle } from '../../src/core/handles.js';
 import { CABINET_STYLES, CABINET_TEMPLATES, cabinetCase, DESK_PLANS } from '../helpers/front-plans.js';
 
 const mat = new THREE.MeshBasicMaterial();
@@ -252,8 +252,24 @@ test('handleSlots: door handles sit on the opening side, vertical bars from the 
   assert.ok(near(bar.y + bar.length / 2, 0.7 - 0.08));
   const [groove] = handleSlots(left, { kind: 'groove' });
   assert.equal(groove.side, 'right');
-  const short = handleSlots(front('door', -0.3, 0, 0.1, 0.35, { hinge: 'left' }), { kind: 'knob' })[0];
-  assert.ok(near(short.y, 0.225));
+  const shortDoor = front('door', -0.3, 0, 0.1, 0.35, { hinge: 'left' });
+  const short = handleSlots(shortDoor, { kind: 'knob' })[0];
+  assert.ok(near(short.y, 0.35 - HANDLE_DEFAULTS.doorDrop));
+  assert.ok(near(handleSlots(shortDoor, { kind: 'ring', doorDrop: 0.06 })[0].y, 0.29));
+  const shortBar = handleSlots(shortDoor, { kind: 'bar' })[0];
+  assert.ok(near(shortBar.y, 0.225));
+});
+
+test('handleSlots: knobs on short doors sit at the top rule but never below the door centre', () => {
+  for (const height of [0.12, 0.18, 0.22, 0.26, 0.29]) {
+    for (const doorDrop of [0.05, 0.07, 0.1]) {
+      const door = front('door', -0.3, 0, 0.1, 0.1 + height, { hinge: 'left' });
+      const [knob] = handleSlots(door, { kind: 'knob', doorDrop });
+      const centre = 0.1 + height / 2;
+      assert.ok(knob.y >= centre - 1e-9, `${height}/${doorDrop}: below centre`);
+      assert.ok(near(knob.y, Math.max(centre, door.y1 - doorDrop)), `${height}/${doorDrop}: ${knob.y}`);
+    }
+  }
 });
 
 function footprintOk(slot, f) {
@@ -287,7 +303,21 @@ test('HANDLE_KINDS triangle costs match the built handles', () => {
   const square = buildHandle({ kind: 'bar', x: 0, y: 0, z: 0, axis: 'x', length: 0.128 }, { kind: 'bar', barProfile: 'square' }, mat);
   assert.equal(trianglesOf(square), HANDLE_KINDS.bar.squareTris);
   assert.equal(handleTris('bar', { barProfile: 'square' }), 132);
-  for (const kind of Object.keys(HANDLE_KINDS)) assert.ok(trianglesOf(buildHandle({ kind, x: 0, y: 0, z: 0, axis: 'x', length: 0.05, size: 0.03 }, { kind }, mat)) <= 150);
+  for (const kind of Object.keys(HANDLE_KINDS)) assert.ok(trianglesOf(buildHandle({ kind, x: 0, y: 0, z: 0, axis: 'x', length: 0.05, size: 0.03 }, { kind }, mat)) <= 240);
+});
+
+test('knob: 16-sided mushroom exactly ⌀ wide and projection deep, base contact = KNOB_BASE·⌀', () => {
+  const d = 0.034, projection = 0.025;
+  const knob = buildHandle({ kind: 'knob', x: 0, y: 0, z: 0.2, axis: 'x', length: d }, { kind: 'knob', projection }, mat);
+  const box = boxOf(knob);
+  assert.ok(near(box.max.x - box.min.x, d) && near(box.max.y - box.min.y, d), 'diameter');
+  assert.ok(near(box.min.z, 0.2) && near(box.max.z, 0.2 + projection), 'projection');
+  const mesh = knob.children[0];
+  const pos = mesh.geometry.attributes.position;
+  let baseRadius = 0;
+  for (let i = 0; i < pos.count; i++) if (Math.abs(pos.getZ(i)) < 1e-9) baseRadius = Math.max(baseRadius, Math.hypot(pos.getX(i), pos.getY(i)));
+  assert.ok(near(baseRadius, KNOB_BASE * d), `base ${baseRadius}`);
+  assert.equal(handleContact({ kind: 'knob', x: 0, y: 0, length: d }, {}).x1, KNOB_BASE * d);
 });
 
 test('normalizeHandle fills defaults and maps size to the main dimension', () => {

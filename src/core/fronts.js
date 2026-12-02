@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { beam, extrudeProfile } from './geometry.js';
 import { grainAlong } from './patterns.js';
-import { buildHandle, handleTris, HANDLE_KINDS, normalizeHandle, RING_DROP } from './handles.js';
+import { buildHandle, handleTris, HANDLE_KINDS, KNOB_BASE, normalizeHandle, RING_DROP } from './handles.js';
 
 export const FRONT_DEFAULTS = {
   construction: 'overlay',
@@ -534,6 +534,7 @@ export function solveSliding(field, opts = {}) {
 
 const DOOR_KIND = { cup: 'bar' };
 const ROUND_KINDS = new Set(['knob', 'cup', 'tab', 'ring']);
+const POINT_KINDS = new Set(['knob', 'ring']);
 const INSIDE = 0.008;
 const snap32 = (length) => Math.round(length / 0.032) * 0.032;
 
@@ -575,7 +576,7 @@ export function handleContact(slot, handle) {
   const hw = normalizeHandle(handle);
   let u, v0, v1;
   if (slot.kind === 'knob') {
-    u = 0.28 * slot.length;
+    u = KNOB_BASE * slot.length;
     v0 = -u;
     v1 = u;
   } else if (slot.kind === 'bar') {
@@ -620,9 +621,11 @@ export function handleSlots(front, handle, surface = null) {
   return placeSlots(front, hw).map((slot) => seatHandle(slot, front, hw, surface));
 }
 
-function doorHandleTop(front, hw, short, halfLength) {
+function doorHandleTop(front, hw, short, halfLength, point = false) {
   const below = hw.doorY === null || front.y1 < hw.doorY;
-  if (below) return short ? (front.y0 + front.y1) / 2 + halfLength : front.y1 - hw.doorDrop;
+  const centre = (front.y0 + front.y1) / 2 + halfLength;
+  if (below && short) return point ? Math.max(centre, front.y1 - hw.doorDrop) : centre;
+  if (below) return front.y1 - hw.doorDrop;
   if (front.y0 > hw.doorY) return front.y0 + hw.doorDrop + 2 * halfLength;
   return hw.doorY + halfLength;
 }
@@ -694,7 +697,7 @@ function placeSlots(front, hw) {
   let [length, size] = footprint(kind, hw);
   if (kind === 'knob') length = size = fitKnob(hw, Math.min(h, w));
   const inset = Math.max(hw.doorInset, length / 2 + INSIDE);
-  const yTarget = doorHandleTop(front, hw, short, 0);
+  const yTarget = doorHandleTop(front, hw, short, 0, POINT_KINDS.has(kind));
   const y = Math.max(front.y0 + INSIDE + size / 2, Math.min(front.y1 - INSIDE - size / 2, yTarget));
   return [{ kind, x: edge - opening * inset, y, z, axis: ROUND_KINDS.has(kind) ? 'x' : 'y', length, size }];
 }
