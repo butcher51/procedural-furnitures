@@ -214,7 +214,7 @@ function monstera(ctx) {
       const length = clamp(0.14 + 0.2 * p.plantHeight, 0.16, 0.45) * p.leafScale * lerp([0.85, 1.15], u[4]) * scale;
       const mature = d > 0.7 * reachMax;
       const blade = leaf({
-        base: points[3], yaw, pitch: clamp((outer ? lerp([28, 52], u[3]) : inner ? lerp([35, 60], u[3]) : lerp([-5, 30], u[3]) - 25 * p.droop) + lift, -35, 75), roll: lerp(open ? [-25, 25] : [-15, 15], u[5]), length, width: length * 0.85, outline: 'split', rows: 7,
+        base: points[3], yaw, pitch: clamp((outer ? lerp([28, 52], u[3]) : inner ? lerp([35, 60], u[3]) : lerp([-5, 30], u[3]) - 25 * p.droop) + lift, -35, 75), roll: lerp(open ? [-40, 40] : [-15, 15], u[5]), length, width: length * 0.85, outline: 'split', rows: 7,
         fold: 8, curl: lerp([5, 25], p.droop), lobes: mature ? p.lobes : 0, col: mature ? 'leaf' : 'leaf2', col2: 'leaf2', splash: p.variegation === 'splash', splashSeed: p.foliageSeed + i, parent: petiole,
       });
       return [petiole, blade];
@@ -436,7 +436,7 @@ function columnBodies(ctx, u) {
   let radii = heights.map((h) => clamp(0.022 + 0.05 * h, 0.03, 0.11));
   const outward = { 1: [0], 2: [-1, 1], 3: [-1, 0, 1] }[count];
   const arrange = (list) => {
-    const gap = 0.02 + 0.25 * Math.min(...list);
+    const gap = 0.03 + 0.6 * Math.min(...list);
     let x = -(list.reduce((a, b) => a + 2 * b, 0) + gap * (count - 1)) / 2;
     return list.map((radius, i) => {
       const cx = x + radius;
@@ -459,23 +459,29 @@ function columnFrame(ctx, slot, lean) {
   return { dx, dz, lean, base: [dx * shifted + dz * slot.cz, ctx.soilY - SOIL_SINK, dz * shifted - dx * slot.cz] };
 }
 
-function slotCentreAt(ctx, slot, lean, y) {
-  const { dx, dz, base } = columnFrame(ctx, slot, lean);
-  const offset = slot.outward * Math.tan(lean * RAD) * (y - base[1]);
-  return [base[0] + dx * offset, base[2] + dz * offset];
+function distanceToAxis(point, from, to) {
+  const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+  const w = [point[0] - from[0], point[1] - from[1], point[2] - from[2]];
+  const t = clamp((w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), 0, 1);
+  return Math.hypot(w[0] - d[0] * t, w[1] - d[1] * t, w[2] - d[2] * t);
 }
 
-function segmentClear(ctx, slots, self, leans, from, to, ra, y) {
-  return slots.every((other, k) => {
-    if (k === self) return true;
-    const [ox, oz] = slotCentreAt(ctx, other, leans[k], y);
-    for (let s = 0; s <= 4; s++) {
-      const t = s / 4;
-      const px = from[0] + (to[0] - from[0]) * t, pz = from[1] + (to[1] - from[1]) * t;
-      if (Math.hypot(px - ox, pz - oz) < ra + other.radius + 0.012) return false;
-    }
-    return true;
-  });
+function slotAxis(ctx, slot, lean) {
+  const { dx, dz, base } = columnFrame(ctx, slot, lean);
+  const offset = slot.outward * Math.sin(lean * RAD) * slot.height;
+  return [base, [base[0] + dx * offset, base[1] + Math.cos(lean * RAD) * slot.height, base[2] + dz * offset]];
+}
+
+function armClear(axes, slots, self, path, ra) {
+  const margin = Math.max(0.025, ra);
+  return slots.every((other, k) => k === self || path.every((point) => distanceToAxis(point, axes[k][0], axes[k][1]) >= ra + other.radius + margin));
+}
+
+function armPath(stubBase, end, top) {
+  const points = [];
+  for (let s = 0; s <= 5; s++) points.push([0, 1, 2].map((k) => stubBase[k] + (end[k] - stubBase[k]) * (s / 5)));
+  for (let s = 1; s <= 6; s++) points.push([end[0], end[1] + (top - end[1]) * (s / 6), end[2]]);
+  return points;
 }
 
 function cactusColumn(ctx) {
@@ -486,6 +492,7 @@ function cactusColumn(ctx) {
   const tallest = Math.max(...slots.map((slot) => slot.height));
   const sharedLean = Math.max(2, Math.min(lerp(COLUMN_LEAN, draws[0][7]), Math.atan((0.65 * ctx.frame.mouthRadius) / tallest) / RAD));
   const leans = slots.map((slot) => (slot.outward === 0 ? 0 : sharedLean));
+  const axes = slots.map((slot, k) => slotAxis(ctx, slot, leans[k]));
   slots.forEach((slot, i) => {
     const u = draws[i];
     units.push(unit((scale) => {
@@ -507,17 +514,18 @@ function cactusColumn(ctx) {
         let chosen = null;
         for (let t = 0; t < 12 && !chosen; t++) {
           const tryYaw = yaw + 30 * t;
+          const [armX, armZ] = dirOf(tryYaw);
+          const towardNeighbour = armX * dx + armZ * dz;
+          if (slots.length > 1 && (slot.outward === 0 ? Math.abs(towardNeighbour) > 0.3 : slot.outward * towardNeighbour < 0.3)) continue;
           const stubBase = along(axis, tryYaw, 0.4 * radius, ya);
           const stub = body({ shape: 'column', base: stubBase, yaw: tryYaw, tilt: 82, height: stubLen, radius: ra, ribs: ribsFor(ra), col: 'leaf', parent: main });
           const end = axisPoint(stub);
-          const clear = segmentClear(ctx, slots, i, leans, [stubBase[0], stubBase[2]], [end[0], end[2]], ra, ya);
-          if (clear) chosen = { stub, end, yaw: tryYaw };
+          const elbow = Math.min(lerp([0.18, 0.4], u[5]) * slot.height * scale, 0.85 * (soilY + height - end[1]));
+          if (elbow < Math.max(0.04, 2 * ra)) continue;
+          if (armClear(axes, slots, i, armPath(stubBase, end, end[1] + elbow), ra)) chosen = { stub, end, yaw: tryYaw, elbow };
         }
         if (!chosen) continue;
-        const room = soilY + height - chosen.end[1];
-        const elbowHeight = Math.min(lerp([0.18, 0.4], u[5]) * slot.height * scale, 0.85 * room);
-        if (elbowHeight < Math.max(0.04, 2 * ra)) continue;
-        records.push(chosen.stub, body({ shape: 'column', base: chosen.end, height: elbowHeight, radius: ra, ribs: ribsFor(ra), col: 'leaf', parent: chosen.stub }));
+        records.push(chosen.stub, body({ shape: 'column', base: chosen.end, height: chosen.elbow, radius: ra, ribs: ribsFor(ra), col: 'leaf', parent: chosen.stub }));
         yaw = chosen.yaw + 120 + 100 * u[6 + (a % 2)] * 0.5;
       }
       return records;
