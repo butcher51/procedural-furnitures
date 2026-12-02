@@ -11,6 +11,7 @@ const { values: args } = parseArgs({
   options: {
     out: { type: 'string', default: 'out/pattern-board.png' },
     perf: { type: 'string' },
+    kinds: { type: 'string' },
     parts: { type: 'string' },
     gpu: { type: 'string', default: 'auto' },
   },
@@ -42,10 +43,11 @@ try {
         const errors = [];
         page.on('pageerror', (e) => errors.push(e.message));
         page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-        await page.goto(`http://localhost:${port}/dev/patterns.html?perf=${type}${plain ? '&plain' : ''}`);
+        const kinds = args.kinds ? `&kinds=${encodeURIComponent(args.kinds)}` : '';
+        await page.goto(`http://localhost:${port}/dev/patterns.html?perf=${type}${plain ? '&plain' : ''}${kinds}`);
         await page.waitForFunction(() => document.documentElement.dataset.result, null, { timeout: 180_000 });
         const result = JSON.parse(await page.evaluate(() => document.documentElement.dataset.result));
-        rows.push({ ...result, errors: errors.length, ok: result.avg < 17 && !errors.length });
+        rows.push({ ...result, kindSet: plain ? '-' : args.kinds ?? 'default', errors: errors.length, ok: result.avg < 17 && !errors.length });
         errors.forEach((e) => console.error(e));
         await page.close();
       }

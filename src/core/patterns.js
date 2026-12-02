@@ -249,12 +249,161 @@ vec3 patPlane(vec2 p, float px) {
   return tone > 0.0 ? mix(uPatA, uPatB, tone) : mix(uPatA, uPatC, -tone);
 }
 `,
+  ornament: `
+uniform vec4 uPatQ;
+uniform vec4 uPatR;
+const float ORN_HARD = 1e-5;
+vec3 ornPick(float k) {
+  float m = mod(k, 4.0);
+  return m < 0.5 ? uPatB : m < 1.5 ? uPatC : m < 2.5 ? uPatD : uPatA;
+}
+vec3 ornNested(float depth, float bw, float n, float aw, float first, float detail) {
+  vec3 col = mix(uPatA, ornPick(first), patFill(-depth, aw));
+  for (int i = 1; i <= 3; i++) {
+    if (float(i) > n) break;
+    col = mix(col, ornPick(first + float(i)), patFill(float(i) * bw - depth, aw) * detail);
+  }
+  return col;
+}
+vec2 ornStepTaps(vec2 v, vec2 st, float px, out vec2 i, out vec2 o) {
+  vec2 c = v / st;
+  i = floor(c + 0.5);
+  vec2 f = c - i;
+  o = vec2(f.x < 0.0 ? -1.0 : 1.0, f.y < 0.0 ? -1.0 : 1.0);
+  return clamp(0.5 - (0.5 - abs(f)) * st / max(px, 1e-6), 0.0, 0.5);
+}
+float ornMetric(vec2 v, float shape, float stretch) {
+  return shape > 0.5 && shape < 1.5 ? length(v) : v.x / stretch + v.y;
+}
+vec3 ornMedallionAt(vec2 v, float radius, float bw, float n, float first, float shape, float stretch, float steps, float px) {
+  float detail = patFade(px / bw, 0.5, 1.0);
+  vec3 unstepped = ornNested(radius - ornMetric(v, shape, stretch), bw, n, px, first, detail);
+  if (shape < 1.5) return unstepped;
+  float s = radius / (steps > 0.5 ? steps : 4.0);
+  vec2 st = vec2(s * stretch, s);
+  vec2 i;
+  vec2 o;
+  vec2 w = ornStepTaps(v, st, px, i, o);
+  vec3 c00 = ornNested(radius - ornMetric(abs(i) * st, 0.0, stretch), bw, n, ORN_HARD, first, detail);
+  vec3 c10 = ornNested(radius - ornMetric(abs(i + vec2(o.x, 0.0)) * st, 0.0, stretch), bw, n, ORN_HARD, first, detail);
+  vec3 c01 = ornNested(radius - ornMetric(abs(i + vec2(0.0, o.y)) * st, 0.0, stretch), bw, n, ORN_HARD, first, detail);
+  vec3 c11 = ornNested(radius - ornMetric(abs(i + o) * st, 0.0, stretch), bw, n, ORN_HARD, first, detail);
+  return mix(unstepped, mix(mix(c00, c10, w.x), mix(c01, c11, w.x), w.y), patFade(px / s, 0.5, 1.0));
+}
+vec3 ornMedallion(vec2 q, float px) {
+  float radius = uPatQ.w;
+  float repeat = uPatR.x;
+  vec2 field = uPatR.yz;
+  float shape = mod(floor(uPatR.w / 5.0), 3.0);
+  float corners = floor(uPatR.w / 30.0);
+  float stretch = clamp(field.x / repeat / field.y, 0.6, 1.8);
+  float bw = uPatP.y * radius;
+  vec2 centre = vec2(0.0);
+  float best = 1e9;
+  for (int k = 0; k < 4; k++) {
+    if (float(k) >= repeat) break;
+    vec2 c = vec2((float(k) - (repeat - 1.0) * 0.5) * 2.0 * field.x / repeat, 0.0);
+    float d = ornMetric(abs(q - c), shape, stretch);
+    if (d < best) {
+      best = d;
+      centre = c;
+    }
+  }
+  float r = radius;
+  float first = 0.0;
+  if (corners > 0.5 && ornMetric(abs(q - field), shape, stretch) / 0.6 < best) {
+    centre = field;
+    r = 0.6 * radius;
+    first = 1.0;
+  }
+  return ornMedallionAt(abs(q - centre), r, bw, uPatP.w, first, shape, stretch, uPatP.z, px);
+}
+vec3 ornDiamondAt(vec2 q, float s, float lw, float bw, float n, float aw, float detail) {
+  vec2 f = q / s - floor(q / s + 0.5);
+  float edge = (0.5 - abs(f.x) - abs(f.y)) * s * 0.70711;
+  vec3 col = n > 0.5 ? ornNested(edge - 0.5 * lw, bw, n - 1.0, aw, 1.0, detail) : uPatA;
+  float line = patFill(abs(edge) - 0.5 * lw, aw);
+  line = mix(min(1.0, 2.8284 * lw / s), line, patFade(aw / lw, 1.0, 2.0));
+  return mix(col, uPatB, line);
+}
+vec3 ornDiamond(vec2 q, float px) {
+  float s = uPatP.x;
+  float lw = uPatP.y * s;
+  float steps = uPatP.z;
+  float detail = patFade(px / lw, 0.5, 1.0);
+  vec3 unstepped = ornDiamondAt(q, s, lw, lw, uPatP.w, px, detail);
+  if (steps < 0.5) return unstepped;
+  vec2 st = vec2(s / (2.0 * steps));
+  vec2 i;
+  vec2 o;
+  vec2 w = ornStepTaps(q, st, px, i, o);
+  vec3 c00 = ornDiamondAt(abs(i) * st, s, lw, lw, uPatP.w, ORN_HARD, detail);
+  vec3 c10 = ornDiamondAt(abs(i + vec2(o.x, 0.0)) * st, s, lw, lw, uPatP.w, ORN_HARD, detail);
+  vec3 c01 = ornDiamondAt(abs(i + vec2(0.0, o.y)) * st, s, lw, lw, uPatP.w, ORN_HARD, detail);
+  vec3 c11 = ornDiamondAt(abs(i + o) * st, s, lw, lw, uPatP.w, ORN_HARD, detail);
+  return mix(unstepped, mix(mix(c00, c10, w.x), mix(c01, c11, w.x), w.y), patFade(px / st.x, 0.5, 1.0));
+}
+vec3 ornStripes(vec2 q, float px) {
+  float s = uPatP.x;
+  float irregular = uPatQ.x;
+  float c = (mod(floor(uPatR.w / 15.0), 2.0) > 0.5 ? q.y : q.x) / s;
+  float k = floor(c);
+  float f = c - k;
+  vec3 h = vec3(patHash(vec2(k * 1.37 + uPatSeed * 91.0, 5.3)), patHash(vec2(k * 2.11 + uPatSeed * 53.0, 1.7)), patHash(vec2(k * 0.73 + uPatSeed * 29.0, 8.9)));
+  float wb = clamp(uPatP.y * mix(1.0, 0.35 + 1.3 * h.x, irregular), 0.04, 0.7);
+  float shift = irregular > 0.0 ? floor(h.y * 3.0) : 0.0;
+  float fw = 0.22 * wb;
+  float ew = irregular > 0.0 && h.z < 0.4 * irregular ? 0.0 : 0.12 * wb;
+  float aw = px / s;
+  float dm = abs(f - 0.5);
+  float band = mix(wb, patFill(dm - 0.5 * wb, aw), patFade(aw / wb, 1.0, 2.0));
+  float flank = mix(2.0 * fw, patFill(abs(dm - 0.5 * wb - 0.8 * fw) - 0.5 * fw, aw), patFade(aw / fw, 1.0, 2.0));
+  float rim = ew > 0.0 ? mix(ew, patFill(min(f, 1.0 - f) - 0.5 * ew, aw), patFade(aw / ew, 1.0, 2.0)) : 0.0;
+  vec3 col = mix(uPatA, ornPick(mod(shift + 2.0, 3.0)), rim);
+  col = mix(col, ornPick(mod(shift + 1.0, 3.0)), flank);
+  return mix(col, ornPick(shift), band);
+}
+vec3 ornRings(vec2 q, float px) {
+  float s = uPatP.x;
+  float w = uPatP.y;
+  vec2 field = uPatR.yz;
+  vec2 core = max(vec2(field.x - field.y, field.y - field.x), 0.0);
+  float c = length(max(q - core, 0.0)) / s;
+  float k = floor(c);
+  float f = c - k;
+  float aw = px / s;
+  float fade = patFade(aw / w, 1.0, 2.0);
+  float cov = mix(w, patFill(abs(f - 0.5 * w) - 0.5 * w, aw), fade);
+  vec3 ring = mix((uPatA + uPatB + uPatC + uPatD) * 0.25, ornPick(k), fade);
+  return mix(uPatA, ring, cov);
+}
+vec3 patPlane(vec2 p, float px) {
+  vec2 q = abs(p);
+  float motif = mod(uPatR.w, 5.0);
+  vec3 col = uPatA;
+  if (motif > 3.5) col = ornRings(q, px);
+  else if (motif > 2.5) col = ornMedallion(q, px);
+  else if (motif > 1.5) col = ornDiamond(q, px);
+  else if (motif > 0.5) col = ornStripes(q, px);
+  float abrash = patNoise2(vec2(p.x / 0.4 + uPatSeed * 37.0, p.y / 2.5 + uPatSeed * 11.0));
+  col *= 1.0 + (abrash - 0.5) * uPatQ.y * 0.5;
+  float pile = patNoise2(p / 0.0035 + uPatSeed * vec2(17.0, 31.0));
+  return col * (1.0 + (pile - 0.5) * uPatQ.z * 0.3 * patFade(px / 0.0035, 0.4, 0.9));
+}
+`,
 };
 
 const num = (def, min, max) => ({ type: 'number', def, min, max });
 const len = (def, min, max) => ({ type: 'number', def, min, max, length: true });
 const oneOf = (...values) => ({ type: 'enum', values });
 const flag = (def) => ({ type: 'boolean', def });
+
+export const ORNAMENT_MOTIFS = ['plain', 'stripes', 'diamond', 'medallion', 'rings'];
+export const ORNAMENT_SHAPES = ['lozenge', 'round', 'stepped'];
+
+export function packOrnament({ motif, shape, axis, corners }) {
+  return ORNAMENT_MOTIFS.indexOf(motif) + 5 * ORNAMENT_SHAPES.indexOf(shape) + 15 * (axis === 'z' ? 1 : 0) + 30 * (corners ? 1 : 0);
+}
 
 export const PATTERN_KINDS_SPEC = {
   wood: {
@@ -304,9 +453,50 @@ export const PATTERN_KINDS_SPEC = {
     fields: { thread: len(0.004, 0.001, 0.02), strength: num(0.4, 0, 1), texture: oneOf('linen', 'boucle') },
     params: (s) => [s.thread, s.strength, s.texture === 'boucle' ? 1 : 0, 0],
   },
+  ornament: {
+    colors: ([a, b, c, d]) => {
+      const primary = b ?? derive(a, -0.25);
+      return [a, primary, c ?? derive(a, -0.12, 0.8), d ?? derive(primary, 0.18)];
+    },
+    fields: {
+      motif: oneOf(...ORNAMENT_MOTIFS),
+      spacing: len(0.3, 0.04, 1.0),
+      width: num(0.12, 0.02, 0.6),
+      steps: num(0, 0, 8),
+      nested: num(1, 0, 3),
+      axis: oneOf('x', 'z'),
+      irregular: num(0, 0, 1),
+      abrash: num(0, 0, 0.4),
+      pile: num(0, 0, 1),
+      radius: len(0.3, 0.05, 1.2),
+      repeat: num(1, 1, 4),
+      corners: flag(false),
+      shape: oneOf(...ORNAMENT_SHAPES),
+      fieldX: len(0.8, 0.1, 1.5),
+      fieldZ: len(0.55, 0.1, 1.5),
+    },
+    params: (s) => [
+      s.spacing,
+      s.width,
+      Math.round(s.steps),
+      Math.round(s.nested),
+      s.irregular,
+      s.abrash,
+      s.pile,
+      s.radius,
+      Math.round(s.repeat),
+      s.fieldX,
+      s.fieldZ,
+      packOrnament(s),
+    ],
+  },
 };
 
 export const PATTERN_KINDS = Object.keys(PATTERN_KINDS_SPEC);
+
+export const PATTERN_KIND_CAP = 10;
+
+export const RESERVED_PATTERN_KINDS = ['cane'];
 
 export const WOOD_GRAINS = {
   fine: { ringSpacing: 0.005, fibre: 0.35, figure: 0.3 },
@@ -337,19 +527,27 @@ export function patternSeed(seed) {
   return (hashString(String(seed)) % 10007) / 10007;
 }
 
+const paramsVector = (params, from) => new THREE.Vector4(...[0, 1, 2, 3].map((i) => params[from + i] ?? 0));
+
 export function patternUniforms(pattern) {
   const def = PATTERN_KINDS_SPEC[pattern.kind];
   const scaled = { ...pattern };
   for (const [name, field] of Object.entries(def.fields)) if (field.length) scaled[name] = pattern[name] * pattern.scale;
   const [a, b, c, d] = pattern.colors;
-  return {
+  const params = def.params(scaled);
+  const uniforms = {
     uPatA: { value: new THREE.Color(a) },
     uPatB: { value: new THREE.Color(b ?? a) },
     uPatC: { value: new THREE.Color(c ?? b ?? a) },
     uPatD: { value: new THREE.Color(d ?? c ?? b ?? a) },
-    uPatP: { value: new THREE.Vector4(...def.params(scaled)) },
+    uPatP: { value: new THREE.Vector4(...params.slice(0, 4)) },
     uPatSeed: { value: patternSeed(pattern.seed) },
   };
+  if (params.length > 4) {
+    uniforms.uPatQ = { value: paramsVector(params, 4) };
+    uniforms.uPatR = { value: paramsVector(params, 8) };
+  }
+  return uniforms;
 }
 
 export function patternProgramKey(kind) {
