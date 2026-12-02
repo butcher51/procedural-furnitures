@@ -29,7 +29,7 @@ export const CABINET_TEMPLATES = {
     const share = lerp(0.4, 0.55, a);
     return { split: 'y', weights: [share, 1 - share], children: [open(0), drawers(1, { across: pickInt(2, 4, c) })] };
   } },
-  TV4: { form: 'tv', plan: ([, , c]) => ({ split: 'x', symmetric: true, children: bays(pickInt(2, 3, c), () => ({ split: 'y', children: [open(0), open(0)] })) }) },
+  TV4: { form: 'tv', plan: ([, , c]) => ({ split: 'x', symmetric: true, children: bays(pickInt(2, 3, c), () => ({ split: 'y', children: [open(0), drawers(1)] })) }) },
   TV5: { form: 'tv', plan: ([a]) => ({ split: 'x', symmetric: true, weights: [1, lerp(0.8, 1.4, a), 1], children: [drawers(2), open(0), drawers(2)] }) },
   LD1: { form: 'lowDresser', plan: ([, b], g) => ({ split: 'x', symmetric: true, children: [drawers(pickInt(3, 4, b), { grade: g }), drawers(pickInt(3, 4, b), { grade: g })] }) },
   LD2: { form: 'lowDresser', plan: ([, b], g) => ({ split: 'x', symmetric: true, children: bays(3, () => drawers(pickInt(3, 4, b), { grade: g })) }) },
@@ -96,6 +96,6 @@ export const TEMPLATE_WEIGHTS = weightTable([
   ['TC4', 'tallChest', 0, 0, 0.4, 0],
   ['NS1', 'nightstand', 0.4, 0.3, 0.25, 0.3],
   ['NS2', 'nightstand', 0.15, 0.35, 0.15, 0.15],
-  ['NS3', 'nightstand', 0.4, 0.35, 0.2, 0.45],
-  ['NS4', 'nightstand', 0.05, 0, 0.4, 0.1],
+  ['NS3', 'nightstand', 0.4, 0.35, 0.45, 0.5],
+  ['NS4', 'nightstand', 0.05, 0, 0.15, 0.05],
 ]);
