@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { wave1Hashes, wave2Hashes } from '../tests/helpers/geometry-hash.js';
+import { changedKeys, wave1Hashes, wave2Hashes } from '../tests/helpers/geometry-hash.js';
 
 const waves = [
   { name: 'wave 1', file: new URL('../tests/golden/wave1-geometry-hashes.json', import.meta.url), hashes: wave1Hashes },
@@ -15,7 +15,7 @@ for (const wave of selected) {
   if (check) {
     const previous = existsSync(wave.file) ? JSON.parse(readFileSync(wave.file, 'utf8')) : {};
     for (const [type, entries] of Object.entries(next)) {
-      const diff = Object.keys(entries).filter((key) => previous[type]?.[key] !== entries[key]);
+      const diff = changedKeys(previous[type], entries);
       changed += diff.length;
       console.log(`${wave.name} ${type}: ${diff.length} of ${Object.keys(entries).length} items differ${diff.length ? ` (${diff.slice(0, 8).join(', ')})` : ''}`);
     }
