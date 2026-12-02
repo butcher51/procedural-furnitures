@@ -198,7 +198,7 @@ const backedLegFloor = (s) => (s.hasBack ? 0.17 : 0);
 
 function tameWood(wood) {
   if (wood.h < 0.085) return wood;
-  return { ...wood, h: wood.h - 0.012, s: wood.s * 0.78 };
+  return { ...wood, h: wood.h - 0.012, s: wood.s * 0.66 };
 }
 
 const LIGHT_WOOD = 0.5;
