@@ -22,23 +22,30 @@ function materialKey(material) {
   ]);
 }
 
-export const DIGEST_TOLERANCE = 2e-3;
-const DIGEST_WEIGHTS = 13;
+export const DIGEST_ABSOLUTE_TOLERANCE = 1e-5;
+export const DIGEST_RELATIVE_TOLERANCE = 1e-8;
+const DIGEST_PERIODS = [13, 31, 127];
+const DIGEST_PRECISION = 1e6;
+export const SUMS_PER_ATTRIBUTE = DIGEST_PERIODS.length + 3;
+const SLOT_SCALES = [1, ...DIGEST_PERIODS, 1, 1];
 
 function attributeSums(array) {
-  let plain = 0;
-  let weighted = 0;
-  for (let i = 0; i < array.length; i++) {
-    plain += array[i];
-    weighted += array[i] * ((i % DIGEST_WEIGHTS) + 1);
+  const sums = new Array(SUMS_PER_ATTRIBUTE).fill(0);
+  const length = array.length;
+  for (let i = 0; i < length; i++) {
+    const value = array[i];
+    sums[0] += value;
+    for (let p = 0; p < DIGEST_PERIODS.length; p++) sums[1 + p] += value * ((i % DIGEST_PERIODS[p]) + 1);
+    sums[1 + DIGEST_PERIODS.length] += value * ((i + 1) / length);
+    sums[2 + DIGEST_PERIODS.length] += value * value;
   }
-  return [plain, weighted];
+  return sums;
 }
 
 export function digestObject(params, object) {
   const hash = createHash('sha256');
   hash.update(JSON.stringify(params));
-  const sums = Object.fromEntries(HASHED_ATTRIBUTES.map((name) => [name, [0, 0]]));
+  const sums = Object.fromEntries(HASHED_ATTRIBUTES.map((name) => [name, new Array(SUMS_PER_ATTRIBUTE).fill(0)]));
   object.traverse((o) => {
     if (!o.isMesh) return;
     const g = o.geometry;
@@ -48,18 +55,18 @@ export function digestObject(params, object) {
       const attribute = g.attributes[name];
       hash.update(`${name}:${attribute ? attribute.array.length : 0}|`);
       if (!attribute) continue;
-      const [plain, weighted] = attributeSums(attribute.array);
-      sums[name][0] += plain;
-      sums[name][1] += weighted;
+      attributeSums(attribute.array).forEach((value, i) => {
+        sums[name][i] += value;
+      });
     }
   });
-  const numbers = HASHED_ATTRIBUTES.flatMap((name) => sums[name]).map((v) => Math.round(v * 1e4) / 1e4 + 0);
+  const numbers = HASHED_ATTRIBUTES.flatMap((name) => sums[name]).map((v) => Math.round(v * DIGEST_PRECISION) / DIGEST_PRECISION + 0);
   return [hash.digest('hex').slice(0, 16), ...numbers];
 }
 
 export function digestsMatch(golden, actual) {
   if (!golden || !actual || golden.length !== actual.length || golden[0] !== actual[0]) return false;
-  return golden.every((value, i) => i === 0 || Math.abs(value - actual[i]) <= DIGEST_TOLERANCE);
+  return golden.every((value, i) => i === 0 || Math.abs(value - actual[i]) <= SLOT_SCALES[(i - 1) % SUMS_PER_ATTRIBUTE] * DIGEST_ABSOLUTE_TOLERANCE + DIGEST_RELATIVE_TOLERANCE * Math.abs(value));
 }
 
 export function changedKeys(golden, actual) {
