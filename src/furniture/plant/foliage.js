@@ -428,32 +428,39 @@ function axisPoint(rec) {
 
 const ribsFor = (radius) => clamp(Math.round(5 + radius * 50), 6, 10);
 
+const MIN_COLUMN_RADIUS = 0.02;
+const SCREEN_ROW_YAW = 126.6;
+
 function columnBodies(ctx, u) {
   const { p, frame, soilY } = ctx;
-  const count = Math.round(1 + p.density * 2);
-  const fractions = { 1: [1], 2: [1, 0.72], 3: [0.72, 1, 0.55] }[count];
-  const heights = fractions.map((f, i) => p.plantHeight * f * lerp([0.92, 1], u[i % u.length]));
-  let radii = heights.map((h) => clamp(0.022 + 0.05 * h, 0.03, 0.11));
-  const outward = { 1: [0], 2: [-1, 1], 3: [-1, 0, 1] }[count];
-  const arrange = (list) => {
-    const gap = 0.03 + 0.6 * Math.min(...list);
-    let x = -(list.reduce((a, b) => a + 2 * b, 0) + gap * (count - 1)) / 2;
-    return list.map((radius, i) => {
-      const cx = x + radius;
-      x += 2 * radius + gap;
-      return { cx, cz: (i % 2 === 0 ? -1 : 1) * 0.7 * radius * (count > 1 ? 1 : 0), radius };
-    });
-  };
-  const reach = (list) => Math.max(...arrange(list).map((s) => Math.hypot(s.cx, s.cz) + s.radius));
-  const limit = 0.9 * frame.mouthRadius;
-  for (let pass = 0; pass < 6 && reach(radii) > limit; pass++) radii = radii.map((r) => r * (limit / reach(radii)));
-  return arrange(radii).map((s, i) => ({ ...s, height: heights[i], soilY, outward: outward[i] }));
+  const wanted = Math.round(1 + p.density * 2);
+  for (let count = wanted; count >= 1; count--) {
+    const fractions = { 1: [1], 2: [1, 0.72], 3: [0.72, 1, 0.55] }[count];
+    const heights = fractions.map((f, i) => p.plantHeight * f * lerp([0.92, 1], u[i % u.length]));
+    let radii = heights.map((h) => clamp(0.022 + 0.05 * h, 0.03, 0.11));
+    const outward = { 1: [0], 2: [-1, 1], 3: [-1, 0, 1] }[count];
+    const arrange = (list) => {
+      const gap = 1.1 * Math.min(...list);
+      let x = -(list.reduce((sum, r) => sum + 2 * r, 0) + gap * (count - 1)) / 2;
+      return list.map((radius, i) => {
+        const cx = x + radius;
+        x += 2 * radius + gap;
+        return { cx, cz: (i % 2 === 0 ? -1 : 1) * 0.7 * radius * (count > 1 ? 1 : 0), radius };
+      });
+    };
+    const reach = (list) => Math.max(...arrange(list).map((s) => Math.hypot(s.cx, s.cz) + s.radius));
+    const limit = 0.9 * frame.mouthRadius;
+    if (reach(radii) > limit) radii = radii.map((r) => r * (limit / reach(radii)));
+    if (count > 1 && Math.min(...radii) < MIN_COLUMN_RADIUS) continue;
+    return arrange(radii).map((s, i) => ({ ...s, height: heights[i], soilY, outward: outward[i] }));
+  }
+  return [];
 }
 
 const COLUMN_LEAN = [6, 10];
 
 function columnFrame(ctx, slot, lean) {
-  const [dx, dz] = dirOf(ctx.off + 90);
+  const [dx, dz] = dirOf(ctx.rowYaw);
   const run = Math.tan(lean * RAD) * (ctx.frame.rimY - ctx.soilY + 0.02);
   const shifted = slot.cx - slot.outward * run;
   return { dx, dz, lean, base: [dx * shifted + dz * slot.cz, ctx.soilY - SOIL_SINK, dz * shifted - dx * slot.cz] };
@@ -487,6 +494,7 @@ function armPath(stubBase, end, top) {
 function cactusColumn(ctx) {
   const { p, soilY } = ctx;
   const units = [];
+  ctx.rowYaw = SCREEN_ROW_YAW + 70 * ((ctx.off % 180) / 180 - 0.5);
   const slots = columnBodies(ctx, ctx.draws());
   const draws = slots.map(() => ctx.draws());
   const tallest = Math.max(...slots.map((slot) => slot.height));
@@ -498,13 +506,13 @@ function cactusColumn(ctx) {
     units.push(unit((scale) => {
       const { dx, dz, base } = columnFrame(ctx, slot, leans[i]);
       const lean = slot.outward * leans[i];
-      const leanYaw = lean < 0 ? ctx.off + 270 : ctx.off + 90;
+      const leanYaw = lean < 0 ? ctx.rowYaw + 180 : ctx.rowYaw;
       const height = slot.height * scale;
       const radius = slot.radius * (0.7 + 0.3 * scale);
       const main = body({ shape: 'column', base, height: height + SOIL_SINK, radius, ribs: ribsFor(radius), col: 'leaf', yaw: leanYaw, tilt: Math.abs(lean), parent: 'soil' });
       const records = [main];
       const arms = slots.length === 1 && slot.height >= 0.45 ? 1 + Math.floor(u[0] * 2) : slot.height >= 0.6 ? Math.floor(u[0] * 3) : 0;
-      let yaw = ctx.off + 360 * u[1];
+      let yaw = slots.length === 1 ? SCREEN_ROW_YAW + (u[1] < 0.5 ? 0 : 180) + lerp([-50, 50], (u[1] * 2) % 1) : ctx.off + 360 * u[1];
       for (let a = 0; a < arms; a++) {
         const ya = soilY + height * lerp([0.35, 0.7], a === 0 ? u[2] : u[3]);
         const ra = radius * 0.62;
@@ -516,7 +524,7 @@ function cactusColumn(ctx) {
           const tryYaw = yaw + 30 * t;
           const [armX, armZ] = dirOf(tryYaw);
           const towardNeighbour = armX * dx + armZ * dz;
-          if (slots.length > 1 && (slot.outward === 0 ? Math.abs(towardNeighbour) > 0.3 : slot.outward * towardNeighbour < 0.3)) continue;
+          if (slots.length > 1 && (slot.outward === 0 ? Math.abs(towardNeighbour) > 0.55 : slot.outward * towardNeighbour < 0.3)) continue;
           const stubBase = along(axis, tryYaw, 0.4 * radius, ya);
           const stub = body({ shape: 'column', base: stubBase, yaw: tryYaw, tilt: 82, height: stubLen, radius: ra, ribs: ribsFor(ra), col: 'leaf', parent: main });
           const end = axisPoint(stub);
