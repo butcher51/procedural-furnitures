@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { archTopShape, beam, boxProjectUVs, endPanelShape, extrudeProfile, latheSolid } from '../../src/core/geometry.js';
+import { archTopShape, beam, boxProjectUVs, dominantAxis, endPanelShape, extrudeProfile, latheSolid } from '../../src/core/geometry.js';
 import { splitSpan } from '../../src/core/layout.js';
 import { FRAME_COLORS, STONE_TONES, WOODS, pickWood } from '../../src/core/color.js';
 import { createRng } from '../../src/core/rng.js';
@@ -166,4 +166,28 @@ test('palette constants: stone tones, frame colours, pickWood draws 3', () => {
   assert.equal(wood.l, tone.l + ref.range(-0.05, 0.05));
   assert.equal(wood.s, tone.s);
   assert.equal(r.next(), ref.next());
+});
+
+test('boxProjectUVs resolves near-45 degree faces inside a tie band, so 1-ULP normal noise never flips the axis', () => {
+  const ulp = 2 ** -52;
+  for (const scale of [1e-4, 1, 37]) {
+    for (const wobble of [-4, -1, 0, 1, 4]) {
+      const big = scale * Math.SQRT1_2;
+      const small = big * (1 + wobble * ulp);
+      assert.equal(dominantAxis(big, small, 0), 0);
+      assert.equal(dominantAxis(small, big, 0), 0);
+      assert.equal(dominantAxis(0, big, small), 1);
+      assert.equal(dominantAxis(0, small, big), 1);
+      assert.equal(dominantAxis(big, 0, small), 0);
+      assert.equal(dominantAxis(-small, 0, big), 0);
+    }
+  }
+  assert.equal(dominantAxis(0.6, 0.8, 0), 1);
+  assert.equal(dominantAxis(0.1, 0.2, -0.9), 2);
+  for (const lean of [1 - 1e-7, 1, 1 + 1e-7]) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 1, -1, lean, 0], 3));
+    const uv = boxProjectUVs(g).attributes.uv;
+    assert.deepEqual([uv.getX(2), uv.getY(2)], [0, Math.fround(lean)]);
+  }
 });
