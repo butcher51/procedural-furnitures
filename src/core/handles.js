@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { beam, extrudeProfile, latheSolid, strut, tube } from './geometry.js';
+import { latheShell } from './lathe.js';
 
 export const HANDLE_KINDS = {
-  knob: { tris: 140, part: true },
+  knob: { tris: 224, part: true },
   bar: { tris: 72, squareTris: 132, part: true },
   cup: { tris: 92, part: true },
   ring: { tris: 128, part: true },
@@ -64,11 +65,15 @@ export function handleTris(kind, handle) {
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
+const KNOB_SIDES = 16;
+const KNOB_PROFILE = [[0.3, 0], [0.22, 0.3], [0.3, 0.48], [0.46, 0.63], [0.5, 0.77], [0.42, 0.91], [0.22, 1]];
+export const KNOB_BASE = KNOB_PROFILE[0][0];
+
 function knob(diameter, projection, mat) {
-  const d = diameter, p = projection;
-  const geo = latheSolid([[0.28 * d, 0], [0.22 * d, 0.3 * p], [0.45 * d, 0.56 * p], [0.5 * d, 0.74 * p], [0.43 * d, 0.92 * p], [0.24 * d, p]], 10);
-  geo.rotateX(Math.PI / 2);
-  return [new THREE.Mesh(geo, mat)];
+  const profile = KNOB_PROFILE.map(([r, y]) => [r * diameter, y * projection]);
+  const { outside } = latheShell(profile, { sides: KNOB_SIDES, bottom: 'closed', top: 'closed' });
+  outside.rotateX(Math.PI / 2);
+  return [new THREE.Mesh(outside, mat)];
 }
 
 function bar(length, projection, diameter, profile, mat) {
