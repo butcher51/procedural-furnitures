@@ -10,6 +10,7 @@ import bed from './bed/index.js';
 import lamp from './lamp/index.js';
 import plant from './plant/index.js';
 import rug from './rug/index.js';
+import wardrobe from './wardrobe/index.js';
 
 const definitions = new Map();
 
@@ -44,3 +45,4 @@ register(bed);
 register(lamp);
 register(plant);
 register(rug);
+register(wardrobe);
