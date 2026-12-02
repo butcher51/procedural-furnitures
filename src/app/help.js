@@ -1,6 +1,7 @@
 const ROWS = [
   ['R', 'Regenerate (new seed)'],
   ['0 – 9', 'Switch type (0 = All)'],
+  ['⇧1 – ⇧9', 'Switch to type 10 and up'],
   ['← / →', 'Previous / next item'],
   ['↑ / ↓', 'Row back / forward'],
   ['C / ⇧C', 'Re-roll / step back colours'],

@@ -114,8 +114,7 @@ export default {
   },
 
   balance(p) {
-    if (p.style === 'arc') return balanceOf(massTable(p));
-    return { x: 0, z: 0 };
+    return p.style === 'arc' ? balanceOf(massTable(p)) : null;
   },
 
   describe(p) {

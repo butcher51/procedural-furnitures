@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { THEMES, scaleGlow, soloDirection } from './lighting.js';
+import { DEFAULT_SOLO_DIRECTION, THEMES, scaleGlow, soloDirection } from './lighting.js';
 
 const EASE_MS = 300;
 const WALK_FOV = 70;
@@ -146,7 +146,7 @@ export function createStage(viewport) {
     buildFloorGrid();
 
     if (single) {
-      overview.position.set(1.45, 1.1, 1.95).multiplyScalar(scale);
+      overview.position.set(...DEFAULT_SOLO_DIRECTION).multiplyScalar(scale);
       overview.target.set(0, 0.42 * scale, 0);
     } else {
       const { clientWidth: w, clientHeight: h } = viewport;

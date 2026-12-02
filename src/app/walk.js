@@ -85,8 +85,13 @@ export function createWalk({ stage, hint, onChange }) {
       dt,
       stage.walkArea
     );
-    stage.camera.position.set(walker.x, walker.y, walker.z);
-    stage.camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    const { position, rotation } = stage.camera;
+    const moved =
+      position.x !== walker.x || position.y !== walker.y || position.z !== walker.z ||
+      rotation.x !== pitch || rotation.y !== yaw;
+    if (!moved) return false;
+    position.set(walker.x, walker.y, walker.z);
+    rotation.set(pitch, yaw, 0, 'YXZ');
     return true;
   }
 

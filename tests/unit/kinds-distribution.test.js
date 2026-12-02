@@ -1,20 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as itemModule from '../../src/core/item.js';
-import { generateItem } from '../../src/core/item.js';
+import { cycledGroup, generateItem } from '../../src/core/item.js';
 import * as registry from '../../src/furniture/registry.js';
 
 const FIXED_SEEDS = 2000;
 const STYLED_SEEDS = 5000;
 const TOLERANCE = 0.04;
-
-function fallbackCycledGroup(definition) {
-  if (definition.kinds) return { id: 'kind', weightsFor: () => definition.kinds };
-  if (definition.cycled) return { id: definition.cycled.id, weightsFor: (params) => definition.cycled.byStyle[params.style] };
-  return null;
-}
-
-const cycledGroupOf = itemModule.cycledGroup ?? fallbackCycledGroup;
 
 const sum = (weights) => Object.values(weights).reduce((a, b) => a + b, 0);
 
@@ -29,19 +20,9 @@ test('the registry has at least one cycled-group type', () => {
   assert.ok(definitions.length > 0);
 });
 
-test('fallback group reads fixed kinds and per-style tables', () => {
-  const fixed = fallbackCycledGroup({ kinds: { a: 1 } });
-  assert.equal(fixed.id, 'kind');
-  assert.deepEqual(fixed.weightsFor({ style: 'x' }), { a: 1 });
-  const styled = fallbackCycledGroup({ cycled: { id: 'look', byStyle: { x: { a: 1 }, y: { b: 1 } } } });
-  assert.equal(styled.id, 'look');
-  assert.deepEqual(styled.weightsFor({ style: 'y' }), { b: 1 });
-  assert.equal(fallbackCycledGroup({}), null);
-});
-
 for (const definition of definitions) {
   const type = definition.id;
-  const group = cycledGroupOf(definition);
+  const group = cycledGroup(definition);
   const scene = `kinds-${type}`;
 
   test(`${type}: cycled group ${group.id} has its own group and every weight table sums to one`, () => {

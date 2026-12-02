@@ -214,7 +214,8 @@ function applyTheme() {
 
 function syncLight() {
   const item = currentItem();
-  const source = item ? firstLightSource(item.definition, item.params) : null;
+  const lit = item && item.object.visible && item.object.scale.x > 0.5;
+  const source = lit ? firstLightSource(item.definition, item.params) : null;
   stage?.setLight(source ? worldLight(source, state.theme, item.object.position) : null);
 }
 
@@ -380,6 +381,7 @@ async function generate({ zoomToItem = false } = {}) {
   grid.cancel();
   solo.cancel();
   selected = -1;
+  stage.setLight(null);
   zoomed = false;
   turntableOff = false;
   $('panel').hidden = true;
@@ -571,7 +573,11 @@ attachKeys({
   help: () => help.toggle(),
   dialogOpen: () => help.isOpen,
   walking: () => Boolean(walk?.active),
-  type: (digit) => (digit === 0 ? switchType(ALL_ID) : types[digit - 1] && switchType(types[digit - 1].id)),
+  type: (digit, shifted) => {
+    if (digit === 0) return shifted ? undefined : switchType(ALL_ID);
+    const type = types[(shifted ? 9 : 0) + digit - 1];
+    return type && switchType(type.id);
+  },
   step,
   regenerate: () => setSeed(randomSeed()),
   shortcut(letter, delta) {
@@ -633,11 +639,15 @@ if (stage) {
     applyTurntable();
   });
 
+  let wasGrowing = false;
   stage.renderer.setAnimationLoop((now) => {
     const growing = grid.tick(now);
     const growingSolo = solo.tick(now);
+    const anyGrowing = growing || growingSolo;
+    if (wasGrowing && !anyGrowing) syncLight();
+    wasGrowing = anyGrowing;
     if (walk?.tick(now)) stage.invalidate();
-    stage.frame(now, growing || growingSolo);
+    stage.frame(now, anyGrowing);
   });
 }
 
