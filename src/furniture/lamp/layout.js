@@ -9,7 +9,6 @@ export const CROSSBAR = { width: 0.03, thickness: 0.04 };
 export const CANOPY_HEIGHT = 0.025;
 export const PLINTH_MARGIN = 0.03;
 export const ARC_HANG = 0.26;
-export const ARC_TUBE_END_DROP = 0.18;
 export const BARE_HEIGHT = 0.12;
 
 export const mm = (v) => Math.round(v * 1000) / 1000 + 0;
@@ -95,8 +94,7 @@ export function arcGeometry(p) {
     [xBase, 0.55 * apex],
     [xBase + 0.35 * reach, apex],
     [xBase + 0.78 * reach, apex - 0.06],
-    [xBase + reach, apex - 0.13],
-    [xBase + reach, apex - ARC_TUBE_END_DROP],
+    [xBase + 0.95 * reach, apex - 0.1],
   ];
   return { blockHalf, extent, xBase, xShade: xBase + reach, baseTop, apex, points };
 }
@@ -109,7 +107,7 @@ export function pendantGeometry(p) {
 }
 
 export function solveArmPose(input) {
-  const { lowerArm, upperArm, headTilt, armYaw, shadeHeight, shadeBottomR, footRadius, footHeight, standWidth, standDepth, height } = input;
+  const { lowerArm, upperArm, headTilt, armYaw, shadeHeight, shadeBottomR, footRadius, footHeight, standWidth, standDepth } = input;
   let { lowerTilt, upperAngle } = input;
   const yaw = (armYaw * Math.PI) / 180;
   const d = [Math.cos(yaw), 0, Math.sin(yaw)];
@@ -137,16 +135,11 @@ export function solveArmPose(input) {
   };
   const fits = (b) => standWidth <= 0 || (b[1] - b[0] <= standWidth - 2 * PLINTH_MARGIN && b[3] - b[2] <= standDepth - 2 * PLINTH_MARGIN);
   let current = pose();
-  const topOf = (c) => c.head[1] + 0.02;
-  for (let i = 0; i < 20 && topOf(current) < height && upperAngle < 85; i++) {
-    upperAngle += 5;
-    current = pose();
-  }
-  for (let i = 0; i < 20 && !fits(current.bounds) && lowerTilt > -40; i++) {
+  for (let i = 0; i < 20 && !fits(current.bounds) && lowerTilt > -30; i++) {
     lowerTilt -= 5;
     current = pose();
   }
-  for (let i = 0; i < 20 && !fits(current.bounds) && upperAngle < 85; i++) {
+  for (let i = 0; i < 20 && !fits(current.bounds) && upperAngle < 50; i++) {
     upperAngle += 5;
     current = pose();
   }
