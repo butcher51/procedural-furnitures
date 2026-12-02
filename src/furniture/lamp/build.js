@@ -52,7 +52,7 @@ function createMaterials(p, kit) {
     hardware: get(p.roles.hardware),
     base: get(p.roles.base),
     stand,
-    glow: kit.materials.emissive(p.glowColor, { intensity: p.glow }),
+    glow: kit.materials.emissive(p.glowColor, { intensity: Math.min(p.glow, 1 / Math.max(...new THREE.Color(p.glowColor).toArray())) }),
   };
 }
 
@@ -147,7 +147,7 @@ function plinth(p, mats) {
   const mesh = puffy(p.standWidth, p.standHeight, p.standDepth, 0.01, mats.stand, 2);
   mesh.position.y = p.standHeight / 2;
   mesh.userData.display = true;
-  return [p.roles.stand.kind === 'wood' ? grainAlong(mesh, 'y') : mesh];
+  return [mesh];
 }
 
 function harpParts(p, layout, mats) {
@@ -245,7 +245,7 @@ function buildArc(p, layout, mats) {
     disc.position.set(arc.xBase, p.baseHeight / 2, 0);
     parts.push(disc);
   }
-  parts.push(tube(arc.points.map(([x, y]) => new THREE.Vector3(x, y, 0)), p.stemRadius, 6, mats.body, false, 20));
+  parts.push(tube(arc.points.map(([x, y]) => new THREE.Vector3(x, y, 0)), p.stemRadius, 6, mats.body, false, 56));
   const end = arc.points[arc.points.length - 1];
   parts.push(line([end[0], end[1], 0], [arc.xShade, layout.socket.to[1] - 0.01, 0], p.stemRadius, 6, mats.body));
   return parts;

@@ -59,7 +59,7 @@ function shadeHeightFor(style, form, kind, height, R, u) {
   if (kind === 'bare') return 0;
   if (kind === 'globe') return mm(1.9 * R);
   if (style === 'table' && form === 'classic') {
-    if (kind === 'coolie') return mm(Math.max(R * lerp([0.45, 0.6], u), 0.12));
+    if (kind === 'coolie') return mm(Math.max(R * lerp([0.55, 0.75], u), 0.15));
     return mm(Math.max(height * lerp([0.3, 0.42], u), 0.6 * R));
   }
   if (style === 'table') return mm(R * lerp([0.55, 0.8], u));
@@ -95,6 +95,7 @@ function generateShape(g, style, dna) {
     const pleatable = shadeKind === 'drum' || shadeKind === 'empire';
     const pleated = pleatable && pleatChance > 0 && uPleat < pleatChance;
     const pleatCount = pleated ? 12 + Math.floor(uPleatCount * 7) : 0;
+    if (style === 'task') height = 0;
     if (style === 'arc') height = mm(Math.max(height, 1.4 + ARC_HANG + shadeHeight + 0.02));
     const reach = style === 'arc' ? mm(Math.min(U(uReach, [1.0, 1.45]), 1.95 - 0.22 - shadeBottomR)) : 0;
     const lowerArm = style === 'task' ? U(uArmA, [0.26, 0.34]) : 0;
@@ -136,7 +137,7 @@ const BASE_KIND_WEIGHTS = {
   pole: { disc: 0.6, cross: 0.2, tripodFoot: 0.2 },
   torchiere: { disc: 0.7, tripodFoot: 0.3 },
   balanced: { disc: 0.6, block: 0.4 },
-  arc: { block: 0.65, disc: 0.35 },
+  arc: { block: 0.8, disc: 0.2 },
   hanging: { cord: 0.7, rod: 0.3 },
 };
 
@@ -173,6 +174,7 @@ function tableBase(p, u) {
   base.bodyHeight = mm(p.form === 'globe' ? p.height - p.shadeHeight : shadeBottom - gap);
   const kind = u.kind;
   let radius = lerp(BODY_RADIUS[kind], u.bodyR);
+  if (kind === 'jar' || kind === 'gourd') radius = Math.max(radius, (p.shadeBottomR - 0.06) / 2.2);
   radius = Math.min(radius, p.shadeBottomR - 0.03);
   if (kind === 'jar') radius = Math.min(radius, 0.5 * base.bodyHeight);
   base.bodyRadius = mm(radius);
@@ -220,12 +222,12 @@ function taskBase(p, u) {
     base.baseHeight = base.blockHeight;
   }
   base.headTilt = U(u.head, [35, 75]);
-  base.armYaw = U(u.yaw, [20, 55]);
+  base.armYaw = U(u.yaw, [-25, 5]);
   const solved = solveArmPose({
     lowerArm: p.lowerArm,
     upperArm: p.upperArm,
-    lowerTilt: lerp([-18, 22], u.lower),
-    upperAngle: lerp([-25, 30], u.upper),
+    lowerTilt: lerp([5, 25], u.lower),
+    upperAngle: lerp([20, 40], u.upper),
     headTilt: base.headTilt,
     armYaw: base.armYaw,
     shadeHeight: p.shadeHeight,
@@ -234,7 +236,6 @@ function taskBase(p, u) {
     footHeight: base.baseHeight,
     standWidth: p.stand === 'plinth' ? p.standWidth : 0,
     standDepth: p.stand === 'plinth' ? p.standDepth : 0,
-    height: p.height,
   });
   base.lowerTilt = mm(solved.lowerTilt);
   base.upperAngle = mm(solved.upperAngle);
@@ -252,7 +253,7 @@ function arcBase(p, u) {
     base.baseHeight = base.blockHeight;
   } else {
     base.baseRadius = U(u.baseR, [0.18, 0.22]);
-    base.baseHeight = U(u.baseH, [0.04, 0.06]);
+    base.baseHeight = U(u.baseH, [0.07, 0.1]);
   }
   return base;
 }
@@ -267,7 +268,8 @@ function pendantBase(p, u) {
 function generateBase(g, p) {
   return g.roll('base', (r) => {
     const [uKind, uBodyR, uFoot, uNeck, uBulge, uSides, uStem, uBaseR, uBaseH, uLegSplay, uLegT, uHub, uBlockW, uBlockD, uBlockH, uLower, uUpper, uHead, uYaw, uSuspension, uCanopy, uFitter, uNeckGap] = draws(r, 23);
-    const kind = baseKindFor(p.style, p.form, p.style === 'pendant' ? uSuspension : uKind);
+    const drawnKind = baseKindFor(p.style, p.form, p.style === 'pendant' ? uSuspension : uKind);
+    const kind = p.shadeKind === 'coolie' && (drawnKind === 'column' || drawnKind === 'candlestick') ? 'jar' : drawnKind;
     const u = {
       kind, bodyR: uBodyR, foot: uFoot, neck: uNeck, bulge: uBulge, sides: uSides, stem: uStem, baseR: uBaseR, baseH: uBaseH,
       legSplay: uLegSplay, legT: uLegT, hub: uHub, blockW: uBlockW, blockD: uBlockD, blockH: uBlockH, lower: uLower, upper: uUpper,
@@ -339,16 +341,14 @@ function patternFor(p, palette, uPattern, uScale) {
 }
 
 function standSpec(p, finish, colours) {
-  const { stoneColor, woodColor, woodName } = colours;
+  const { stoneColor } = colours;
   const white = swatch(FRAME_COLORS.white);
   const putty = shade(white, -0.18, 0.8).hex;
   switch (finish) {
     case 'putty': return { kind: 'ceramic', color: putty };
     case 'cream': return { kind: 'ceramic', color: shade(white, -0.06).hex };
     case 'charcoal': return { kind: 'ceramic', color: shade(swatch(FRAME_COLORS.black), 0.08).hex };
-    case 'wood': return woodName === 'birch' || woodName === 'oak' ? { kind: 'wood', color: woodColor } : { kind: 'ceramic', color: putty };
     case 'stone': return { kind: 'stone', color: stoneColor, terrazzo: colours.stoneName === 'grey terrazzo' };
-    case 'black': return { kind: 'metal', color: FRAME_COLORS.black, finish: 'plain' };
     case 'metal': return { kind: 'metal', color: FRAME_COLORS.metal, finish: 'metal' };
     default: return null;
   }
@@ -398,7 +398,10 @@ function generateFinish(g, p, palette) {
       bodyMetal = matchMetal;
       bodySpec = useMetal(matchMetal);
     } else if (bodyFinish === 'ceramic') {
-      const color = glaze === 'paint' ? palette.paint : glaze === 'accent' ? palette.accent : shade(swatch(FRAME_COLORS.white), -0.06).hex;
+      const fabricShade = shadeSpec && (shadeSpec.kind === 'fabric' || shadeSpec.kind === 'paper') ? hexToHsl(palette.shadeFabric) : null;
+      const glazePaint = fabricShade ? harmoniousSecondary(fabricShade, 'dark').hex : palette.paint;
+      const glazeAccent = fabricShade ? harmoniousSecondary(fabricShade, 'analogous').hex : palette.accent;
+      const color = glaze === 'paint' ? glazePaint : glaze === 'accent' ? glazeAccent : shade(swatch(FRAME_COLORS.white), -0.06).hex;
       bodySpec = { kind: 'ceramic', color };
     } else if (bodyFinish === 'wood') bodySpec = { kind: 'wood', color: woodColor };
     else if (bodyFinish === 'stone') bodySpec = stoneSpec;
@@ -407,8 +410,8 @@ function generateFinish(g, p, palette) {
       bodySpec = useMetal(bodyFinish);
     }
 
-    const cordColor = p.baseKind === 'cord' ? pickU(uCord, { black: 0.5, white: 0.2, fabric: 0.3 }) : 'none';
-    const cordHex = { black: FRAME_COLORS.black, white: FRAME_COLORS.white, fabric: palette.accent }[cordColor] ?? null;
+    const cordColor = p.baseKind === 'cord' ? pickU(uCord, { black: 0.5, white: 0.2, shade: 0.3 }) : 'none';
+    const cordHex = { black: FRAME_COLORS.black, white: FRAME_COLORS.white, shade: shadeSpec?.color ?? FRAME_COLORS.black }[cordColor] ?? null;
     if (cordHex) bodySpec = { kind: 'cord', color: cordHex };
 
     let baseFinish = 'none';
@@ -430,11 +433,16 @@ function generateFinish(g, p, palette) {
     const hardwareMetal = hardwareFinish === 'match' ? (p.style === 'floor' ? bodyMetal : matchMetal) : hardwareFinish;
     const hardwareSpec = useMetal(hardwareMetal);
 
-    const standFinish = p.stand === 'plinth'
-      ? pickU(uStand, { putty: 0.35, cream: 0.2, charcoal: 0.15, wood: 0.2, stone: 0.1 })
-      : p.stand === 'gantry' ? pickU(uStand, { black: 0.7, metal: 0.3 }) : 'none';
-    const standSpecResolved = standSpec(p, standFinish, { stoneColor, woodColor, woodName, stoneName });
-    const standResolvedFinish = standFinish === 'wood' && standSpecResolved?.kind !== 'wood' ? 'putty' : standFinish;
+    const standOptions = p.stand === 'plinth' ? ['putty', 'cream', 'stone', 'charcoal'] : ['putty', 'cream', 'metal'];
+    const drawnStand = p.stand === 'plinth'
+      ? pickU(uStand, { putty: 0.5, cream: 0.3, stone: 0.15, charcoal: 0.05 })
+      : p.stand === 'gantry' ? pickU(uStand, { putty: 0.5, cream: 0.35, metal: 0.15 }) : 'none';
+    const specFor = (finish) => standSpec(p, finish, { stoneColor, stoneName });
+    const lightnessOf = (spec) => hexToHsl(spec.color).l;
+    const clashes = (spec) => p.stand === 'plinth' && [bodySpec, baseSpec].filter(Boolean).some((other) => Math.abs(lightnessOf(other) - lightnessOf(spec)) < 0.12);
+    const standFinish = p.stand === 'none' ? 'none' : [drawnStand, ...standOptions.filter((o) => o !== drawnStand)].find((o) => !clashes(specFor(o))) ?? drawnStand;
+    const standSpecResolved = specFor(standFinish);
+    const standResolvedFinish = standFinish;
 
     const roles = { shade: shadeSpec, body: bodySpec, hardware: hardwareSpec, base: baseSpec, stand: standSpecResolved };
     const keyOf = (spec) => (spec ? JSON.stringify(spec) : null);
@@ -442,7 +450,7 @@ function generateFinish(g, p, palette) {
     if (distinct() > 4) roles.base = roles.body;
     if (distinct() > 4) roles.hardware = roles.body;
 
-    const paletteUsed = shadeFinish === 'fabric' || shadeFinish === 'paper' || usedMetals.includes('painted') || glaze === 'paint' || glaze === 'accent' || cordColor === 'fabric';
+    const paletteUsed = shadeFinish === 'fabric' || shadeFinish === 'paper' || usedMetals.includes('painted') || glaze === 'paint' || glaze === 'accent';
 
     return {
       shadeFinish, shadeMetal, shadePattern, bodyFinish, glaze, woodName, grain, stoneName, baseFinish, hardwareFinish,

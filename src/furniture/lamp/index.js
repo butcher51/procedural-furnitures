@@ -50,7 +50,7 @@ function shadeFinishLabel(p) {
 
 function bodyLabel(p) {
   const finish = p.bodyFinish;
-  if (finish === 'none') return p.cordColor === 'none' ? 'none' : `${p.cordColor} cord`;
+  if (finish === 'none') return p.cordColor === 'none' ? 'none' : `${p.cordColor === 'shade' ? 'shade-matched' : p.cordColor} cord`;
   if (finish === 'ceramic') return 'glazed ceramic';
   if (finish === 'wood') return `${p.woodName} wood`;
   if (finish === 'stone') return p.stoneName;
