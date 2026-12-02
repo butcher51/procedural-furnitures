@@ -510,3 +510,26 @@ test('hw.barMax: long bar pulls on tall doors, still fitted to the door and snap
   assert.ok(near(handleSlots(front('drawer', -0.45, 0.45, 0.5, 0.7), { ...drawer, barMax: 0.64 })[0].length, 0.64));
   assert.ok(near(handleSlots(front('drawer', -0.45, 0.45, 0.5, 0.7), drawer)[0].length, 0.32));
 });
+
+test('buildFronts frontMats: overrides one front, missing fields and null keep the shared materials', () => {
+  const layout = solveFronts({ split: 'x', children: [{ leaf: 'doors', hinge: 'left' }, { leaf: 'doors', hinge: 'right' }] }, { x0: -0.6, x1: 0.6, y0: 0.1, y1: 1.9, z: 0.3 });
+  const named = (name) => Object.assign(new THREE.MeshBasicMaterial(), { name });
+  const mats = { front: named('front'), insert: named('insert'), hardware: named('hardware'), carcass: named('carcass') };
+  const mirror = named('mirror');
+  const opts = { doorStyle: 'insert', doorFrameWidth: 0.06 };
+  const materialsOf = (part) => {
+    const found = new Set();
+    part.traverse((o) => { if (o.isMesh) found.add(o.material.name); });
+    return [...found].sort();
+  };
+  const plain = buildFronts(layout, opts, { kind: 'knob' }, mats);
+  const none = buildFronts(layout, { ...opts, frontMats: () => null }, { kind: 'knob' }, mats);
+  assert.deepStrictEqual(none.map(materialsOf), plain.map(materialsOf));
+  const insertOnly = buildFronts(layout, { ...opts, frontMats: (f, i) => (i === 1 ? { insert: mirror } : null) }, { kind: 'knob' }, mats);
+  assert.deepStrictEqual(materialsOf(insertOnly[0]), ['front', 'insert']);
+  assert.deepStrictEqual(materialsOf(insertOnly[1]), ['front', 'mirror']);
+  const slab = buildFronts(layout, { frontMats: (f, i) => (i === 0 ? { front: mirror } : null) }, { kind: 'knob' }, mats);
+  assert.deepStrictEqual(materialsOf(slab[0]), ['mirror']);
+  assert.deepStrictEqual(materialsOf(slab[1]), ['front']);
+  assert.deepStrictEqual(slab.slice(2).map(materialsOf), [['hardware'], ['hardware'], ['carcass']]);
+});

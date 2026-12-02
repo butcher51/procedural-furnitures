@@ -800,7 +800,7 @@ function memberBox(member, zFront, depth, mat) {
 export function buildFronts(layout, {
   thickness = FRONT_DEFAULTS.thickness, bevel = 0.003, drawerStyle = 'slab', doorStyle = 'slab', frameWidth = 0.05,
   doorFrameWidth = frameWidth, members = true, backers = true, memberDepth = 0.02, fullDepth = memberDepth,
-  backerThickness = 0.012, opening = null, shelfThickness = 0.018, groove = 0.022,
+  backerThickness = 0.012, opening = null, shelfThickness = 0.018, groove = 0.022, frontMats = null,
 } = {}, handle = { kind: 'none' }, mats = {}) {
   const hw = normalizeHandle(handle);
   const parts = [];
@@ -812,6 +812,10 @@ export function buildFronts(layout, {
   };
   const slots = planHandles(layout, hw, surfaceOf);
   const carcassMat = mats.carcass ?? mats.front;
+  const panelMats = (front, i) => {
+    const own = frontMats?.(front, i);
+    return own ? { ...mats, front: own.front ?? mats.front, insert: own.insert ?? mats.insert } : mats;
+  };
   layout.fronts.forEach((front, i) => {
     const own = slots.filter((slot) => slot.front === i);
     const isDoor = front.kind === 'door';
@@ -828,7 +832,7 @@ export function buildFronts(layout, {
     const grooveSide = grooveSlot?.side ?? 'top';
     parts.push(frontPanel(front, {
       thickness: front.z1 - front.z0, bevel, style, frameWidth: isDoor ? doorFrameWidth : frameWidth, cut, groove: grooveDepth, grooveSide,
-    }, mats));
+    }, panelMats(front, i)));
   });
   for (const slot of slots) {
     if (!HANDLE_KINDS[slot.kind]?.part) continue;
