@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createGroupedRng, createRng, rollStyle, weightedPick, weightedShuffle } from '../../src/core/rng.js';
+import { createGroupedRng, createRng, hash01, rollStyle, weightedPick, weightedShuffle } from '../../src/core/rng.js';
 import { canRoll, groupApplies, shortcutGroups } from '../../src/core/item.js';
 
 const STYLES = { bar: 0.25, counter: 0.2, diner: 0.15, milking: 0.15, drum: 0.15, slab: 0.1 };
@@ -111,4 +111,17 @@ test('shortcutGroups maps C to palette and S to shape or the first form group', 
   assert.deepEqual(shortcutGroups(g(['style', 'finish'])), { c: null, s: null });
   const fixedPalette = { groups: [{ id: 'shape' }, { id: 'palette', rerollable: false }] };
   assert.deepEqual(shortcutGroups(fixedPalette), { c: null, s: 'shape' });
+});
+
+test('hash01 is the pure (seed, key) hash soft goods use, pinned to its wave-2 values', () => {
+  assert.deepEqual([[0, 0], [1, 2], [42, 65793], [123456, 999]].map(([s, k]) => hash01(s, k)), [0.8025816003791988, 0.7087031570263207, 0.1505075383465737, 0.7163276877254248]);
+  let sum = 0;
+  for (let k = 0; k < 4000; k++) {
+    const h = hash01(7, k);
+    assert.ok(h >= 0 && h < 1);
+    assert.equal(h, hash01(7, k));
+    sum += h;
+  }
+  assert.ok(Math.abs(sum / 4000 - 0.5) < 0.02);
+  assert.notEqual(hash01(1, 5), hash01(2, 5));
 });

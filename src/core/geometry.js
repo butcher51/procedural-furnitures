@@ -233,6 +233,15 @@ export function latheSolid(profile, sides) {
 
 const PROJECTIONS = [['z', 'y'], ['x', 'z'], ['x', 'y']];
 
+export const PROJECTION_TIE = 1e-4;
+
+export function dominantAxis(nx, ny, nz) {
+  const ax = Math.abs(nx), ay = Math.abs(ny), az = Math.abs(nz);
+  const band = PROJECTION_TIE * Math.max(ax, ay, az);
+  if (ax >= ay - band && ax >= az - band) return 0;
+  return ay >= az - band ? 1 : 2;
+}
+
 export function boxProjectUVs(geometry, unit = 1) {
   const geo = geometry.index ? geometry.toNonIndexed() : geometry;
   if (geo !== geometry) geometry.dispose();
@@ -245,8 +254,7 @@ export function boxProjectUVs(geometry, unit = 1) {
     b.fromBufferAttribute(pos, i + 1);
     c.fromBufferAttribute(pos, i + 2);
     n.subVectors(c, b).cross(e.subVectors(a, b));
-    const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
-    const [u, v] = PROJECTIONS[ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2];
+    const [u, v] = PROJECTIONS[dominantAxis(n.x, n.y, n.z)];
     [a, b, c].forEach((p, k) => {
       uv[(i + k) * 2] = p[u] / unit;
       uv[(i + k) * 2 + 1] = p[v] / unit;

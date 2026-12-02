@@ -11,10 +11,16 @@ const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 const v2 = (z, y) => new THREE.Vector2(z, y);
 const rad = (deg) => THREE.MathUtils.degToRad(deg);
 
+function offsetGrain(index, along) {
+  const a = Math.sin(index * 12.9898 + 1.7) * 0.05;
+  const b = Math.cos(index * 7.233 + 0.3) * 0.05;
+  return along === 'x' ? [1, a, b] : [a, b, 1];
+}
+
 function seatSlatsAlongX(p, mats, x0, x1) {
   const y = p.seatHeight - p.seatThickness / 2;
-  return splitSpan(-p.seatDepth / 2, p.seatDepth / 2, p.seatSlatCount, p.slatGap).map(({ center, size }) =>
-    beam(v3(x0, y, center), v3(x1, y, center), size, p.seatThickness, p.puff, mats.surface)
+  return splitSpan(-p.seatDepth / 2, p.seatDepth / 2, p.seatSlatCount, p.slatGap).map(({ center, size }, i) =>
+    grainAlong(beam(v3(x0, y, center), v3(x1, y, center), size, p.seatThickness, p.puff, mats.surface), offsetGrain(i, 'x'))
   );
 }
 
@@ -91,8 +97,9 @@ export function buildPark(p, mats) {
   pivot.rotation.x = -rad(p.backAngle);
   const zOff = p.frameWidth / 2 + p.backThickness / 2 - 0.001;
   const half = p.seatLength / 2;
-  for (const { center, size } of splitSpan(0.03, p.backHeight, p.backBarCount, 0.02)) {
-    pivot.add(beam(v3(-half, center, zOff), v3(half, center, zOff), p.backThickness, size, p.puff, mats.surface));
+  for (const [i, { center, size }] of splitSpan(0.03, p.backHeight, p.backBarCount, 0.02).entries()) {
+    const board = beam(v3(-half, center, zOff), v3(half, center, zOff), p.backThickness, size, p.puff, mats.surface);
+    pivot.add(grainAlong(board, offsetGrain(i + 5, 'x')));
   }
   parts.push(pivot);
   return parts;
@@ -133,6 +140,7 @@ export function buildGarden(p, mats) {
   }, { frame: mats.frame, fill: mats.surface });
   back.position.set(0, H, pivotZ);
   back.rotation.x = -angle;
+  back.userData.noShadow = true;
   parts.push(back);
 
   if (p.hasArms) {
@@ -204,8 +212,8 @@ export function buildPlatform(p, mats) {
   const L = p.seatLength, D = p.seatDepth, H = p.seatHeight, T = p.seatThickness;
   const parts = [];
   const y = H - T / 2;
-  for (const { center, size } of splitSpan(-L / 2, L / 2, p.seatSlatCount, p.slatGap)) {
-    parts.push(beam(v3(center, y, -D / 2), v3(center, y, D / 2), size, T, p.puff, mats.surface));
+  for (const [i, { center, size }] of splitSpan(-L / 2, L / 2, p.seatSlatCount, p.slatGap).entries()) {
+    parts.push(grainAlong(beam(v3(center, y, -D / 2), v3(center, y, D / 2), size, T, p.puff, mats.surface), offsetGrain(i, 'z')));
   }
   const railZ = D / 2 - 0.07;
   const railY = H - T + 0.001 - p.apronHeight / 2;

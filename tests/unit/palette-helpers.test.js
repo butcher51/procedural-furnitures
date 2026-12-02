@@ -100,7 +100,7 @@ test('harmoniousSecondary is calm, pure and keeps the complement in the primary 
       assert.ok(colourIsCalm(c.hex), `${mode} ${c.hex}`);
       assert.deepEqual(harmoniousSecondary(primary, mode), c);
     }
-    assert.ok(harmoniousSecondary(primary, 'complement').s <= Math.max(primary.s * 0.9, 0.06) + 1e-9);
+    assert.ok(harmoniousSecondary(primary, 'complement').s <= Math.max(primary.s * 0.6, 0.05) + 1e-9);
   }
   assert.ok(harmoniousSecondary({ h: 0.8, s: 0.1, l: 0.6 }, 'complement').s <= 0.09 + 1e-9);
 });

@@ -67,6 +67,30 @@ test('mirror is a pale glossy slightly metallic role of its own', () => {
   assert.equal(tuned.metalness, 0.5);
 });
 
+test('mirror sheen is an opt-in diagonal highlight: same colour, one shared program, per-item phase', () => {
+  const plain = materials.mirror({ color: '#c9ced2' });
+  assert.equal(plain.onBeforeCompile, THREE.Material.prototype.onBeforeCompile);
+  assert.equal(plain.userData.mirrorSheen, undefined);
+  const a = materials.mirror({ color: '#c9ced2', sheen: 0.8, seed: 'a-1' });
+  const b = materials.mirror({ color: '#c9ced2', sheen: 1, seed: 'a-2' });
+  assert.equal(hexOf(a.color), '#c9ced2');
+  assert.equal(a.userData.role, 'mirror');
+  assert.deepEqual(a.userData.mirrorSheen, { strength: 0.8, seed: 'a-1' });
+  assert.equal(a.customProgramCacheKey(), 'mirror-sheen-1');
+  assert.equal(a.customProgramCacheKey(), b.customProgramCacheKey());
+  assert.notEqual(a.userData.uniforms.uMirPhase.value, b.userData.uniforms.uMirPhase.value);
+  assert.equal(materials.mirror({ color: '#c9ced2', sheen: 3 }).userData.uniforms.uMirStrength.value, 1);
+  const shader = {
+    uniforms: {},
+    vertexShader: '#include <common>\n#include <begin_vertex>',
+    fragmentShader: '#include <common>\n#include <color_fragment>',
+  };
+  a.onBeforeCompile(shader);
+  assert.equal(shader.uniforms.uMirPhase, a.userData.uniforms.uMirPhase);
+  assert.match(shader.vertexShader, /vMirPos = transformed;/);
+  assert.match(shader.fragmentShader, /diffuseColor\.rgb = mix\(/);
+});
+
 test('asFloorLayer pulls the material toward the camera and keeps everything else', () => {
   const plain = materials.solid('#9a8f80');
   const rug = materials.solid('#9a8f80');

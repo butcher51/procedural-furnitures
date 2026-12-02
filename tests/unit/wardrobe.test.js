@@ -157,11 +157,13 @@ test('wardrobe: shape, base and front params respect the spec ranges', () => {
 
 test('wardrobe: hardware, finish and roles respect the deferred-issue rules', () => {
   let woodDoors = 0;
+  const darkWoods = ['walnut', 'cherry', 'mahogany'];
   let plain = 0;
   for (const p of all) {
     assert.ok(new Set(Object.values(p.roles).filter(Boolean)).size <= 4, `${p.seed}: ${Object.values(p.roles)}`);
     assert.equal(p.woodName === null, p.grain === 'none');
-    if (p.grain !== 'none') {
+    if (darkWoods.includes(p.woodName)) assert.equal(p.grain, 'fine', `${p.seed}: dark ${p.woodName} grain`);
+    if (p.grain !== 'none' && !darkWoods.includes(p.woodName)) {
       woodDoors++;
       if (p.grain === 'plain') plain++;
     }

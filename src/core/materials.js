@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { isShaderPattern, patternMaterial, woodHex, woodPattern } from './patterns.js';
+import { hashString } from './rng.js';
 
 const textureCache = new Map();
 
@@ -102,10 +103,10 @@ export function createMaterials({ textureFactory = null } = {}) {
       material.userData.role = 'emissive';
       return material;
     },
-    mirror({ color, roughness = 0.12, metalness = 0.35 }) {
+    mirror({ color, roughness = 0.12, metalness = 0.35, sheen = 0, seed = 0 }) {
       const material = standard({ color, roughness, metalness });
       material.userData.role = 'mirror';
-      return material;
+      return sheen > 0 ? withMirrorSheen(material, { strength: sheen, seed }) : material;
     },
   };
 }
@@ -114,6 +115,53 @@ export function withGlow(material, color, intensity = 1) {
   material.emissive.set(color);
   material.emissiveIntensity = intensity;
   material.userData.glow = intensity;
+  return material;
+}
+
+export const MIRROR_SHEEN = { angle: 55, period: 1.1, wide: 0.2, thin: 0.045, gap: 0.14, fall: 0.06 };
+
+const MIRROR_SHEEN_GLSL = `
+varying vec3 vMirPos;
+uniform float uMirStrength;
+uniform float uMirPhase;
+uniform vec2 uMirDir;
+float mirBand(float t, float halfWidth, float soft) {
+  return 1.0 - smoothstep(halfWidth - soft, halfWidth + soft, abs(t));
+}
+`;
+
+export function mirrorSheenUniforms({ strength = 1, seed = 0 } = {}) {
+  const a = (MIRROR_SHEEN.angle * Math.PI) / 180;
+  const phase = (hashString(`mirror/${seed}`) / 4294967296) * MIRROR_SHEEN.period;
+  return {
+    uMirStrength: { value: Math.max(0, Math.min(1, strength)) },
+    uMirPhase: { value: phase },
+    uMirDir: { value: new THREE.Vector2(Math.cos(a), Math.sin(a)) },
+  };
+}
+
+export function injectMirrorSheen(shader, uniforms) {
+  const { period, wide, thin, gap, fall } = MIRROR_SHEEN;
+  Object.assign(shader.uniforms, uniforms);
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vMirPos;')
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMirPos = transformed;');
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', `#include <common>\n${MIRROR_SHEEN_GLSL}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+  float mirT = mod(dot(vMirPos.xy, uMirDir) + uMirPhase, ${period.toFixed(3)}) - ${(period / 2).toFixed(3)};
+  float mirSheen = 0.22 * mirBand(mirT, ${(wide / 2).toFixed(3)}, 0.05) + 0.18 * mirBand(mirT - ${gap.toFixed(3)}, ${(thin / 2).toFixed(4)}, 0.008);
+  float mirFall = mix(1.0 - ${fall.toFixed(3)}, 1.0 + ${(fall / 2).toFixed(3)}, smoothstep(0.2, 2.0, vMirPos.y));
+  diffuseColor.rgb = mix(diffuseColor.rgb * mix(1.0, mirFall, uMirStrength), vec3(1.0), mirSheen * uMirStrength);`);
+  return shader;
+}
+
+export function withMirrorSheen(material, { strength = 1, seed = 0 } = {}) {
+  const uniforms = mirrorSheenUniforms({ strength, seed });
+  material.userData.mirrorSheen = { strength: uniforms.uMirStrength.value, seed };
+  material.userData.uniforms = uniforms;
+  material.onBeforeCompile = (shader) => injectMirrorSheen(shader, uniforms);
+  material.customProgramCacheKey = () => 'mirror-sheen-1';
   return material;
 }
 

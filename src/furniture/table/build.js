@@ -5,7 +5,7 @@ import {
   extrudeUp, normalizeUVs, puffy, roundedDiscGeometry, superellipseShape,
 } from '../../core/geometry.js';
 import {
-  buildApron, buildLegs, buildPedestal, buildStretchers, buildTrestle, legLines, pointOnLeg, turnedPost,
+  buildApron, buildLegs, buildPedestal, buildStretchers, buildTrestle, legLines, pointOnLeg, rowAnchors, turnedPost,
 } from '../../core/supports.js';
 
 function slabGeometry(shape, thickness, edge, length, depth, exponent, sides) {
@@ -45,10 +45,10 @@ function buildShelf(p, mats, lines) {
     sx = maxX / Math.cos(Math.PI / 6) ** (2 / e) + pad;
     sz = maxZ + pad;
   } else {
-    e = p.topExponent;
+    e = Math.max(p.topExponent, 6);
     const k = Math.SQRT1_2 ** (2 / e);
-    sx = maxX / k + pad;
-    sz = maxZ / k + pad;
+    sx = maxX / k + pad * 1.4;
+    sz = maxZ / k + pad * 1.4;
   }
   const bevel = Math.min(0.004, t * 0.3);
   const outline = superellipseShape(sx - bevel, sz - bevel, e);
@@ -61,9 +61,21 @@ function buildLegged(p, mats) {
   const parts = [];
   const legParams = { legCount: p.legCount, legThickness: p.legThickness, legSides: p.legSides, legTaper: p.legTaper, legSplay: p.legSplay };
   const fp = { width: p.topLength - 2 * p.overhang, depth: p.topDepth - 2 * p.overhang, top: p.legHeight, exponent: p.topExponent };
+  const curvedDining = p.style === 'dining' && p.hasApron && (p.topShape === 'oval' || p.topShape === 'squircle') && p.legCount === 4;
+  let apronHeight = p.apronHeight;
+  let apronSetback = Math.max(0, p.legThickness / 2 - p.apronThickness / 2);
+  if (curvedDining) {
+    const rimX = p.topLength / 2 - 0.02;
+    const rimZ = p.topDepth / 2 - 0.02;
+    const reach = p.topShape === 'oval' ? 0.5 : 0.62;
+    const z = rimZ * (1 - reach ** p.topExponent) ** (1 / p.topExponent) - p.legThickness / 2;
+    fp.anchors = rowAnchors(2 * rimX, 2 * z, 2, rimX * (1 - reach) + p.legThickness / 2, 0);
+    apronHeight = Math.max(apronHeight, 0.09);
+    apronSetback = 0;
+  }
   const lines = legLines(legParams, fp);
   if (p.legProfile === 'turned') {
-    const block = Math.min(Math.max(p.apronHeight, 0.07), p.legHeight * 0.4);
+    const block = Math.min(Math.max(apronHeight, 0.07), p.legHeight * 0.4);
     const blocks = [[p.legHeight - block, p.legHeight]];
     for (const line of lines) {
       const post = turnedPost({ height: p.legHeight, thickness: p.legThickness, blocks }, mats.frame);
@@ -74,8 +86,7 @@ function buildLegged(p, mats) {
     parts.push(buildLegs(legParams, mats, fp));
   }
   if (p.hasApron) {
-    const setback = Math.max(0, p.legThickness / 2 - p.apronThickness / 2);
-    parts.push(buildApron(lines, { top: p.legHeight, height: p.apronHeight, thickness: p.apronThickness, setback }, mats.frame));
+    parts.push(buildApron(lines, { top: p.legHeight, height: apronHeight, thickness: p.apronThickness, setback: apronSetback }, mats.frame));
   }
   if (p.stretcher !== 'none') {
     parts.push(buildStretchers(lines, p.stretcher, p.stretcherHeight, {

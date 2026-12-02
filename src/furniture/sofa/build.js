@@ -108,7 +108,7 @@ function buildArm(p, L, mats, sx, d, zc, zStart, zEnd) {
     const r = p.rollRadius;
     const postH = h - r;
     parts.push(place(puffy(p.armWidth, postH, d, p.bodyPuff * 1.5, mats.body, 2), x, p.legHeight + postH / 2, zc, 'arm'));
-    const geo = roundedDiscGeometry(r, d, r * 0.4, 10);
+    const geo = roundedDiscGeometry(r, d, r * 0.4, 12);
     geo.rotateX(Math.PI / 2);
     parts.push(place(new THREE.Mesh(geo, mats.body), sx * (L.ih + Math.max(r, p.armWidth / 2)), L.armTop - r, zc, 'arm'));
   } else if (p.armStyle === 'slope') {
@@ -195,7 +195,9 @@ function buildRun(p, mats) {
   const parts = [];
   const s = L.sign;
   const W = p.width;
-  const frameH = p.backTop - p.legHeight;
+  const cushionTop = L.cushionBottom + p.backCushionHeight * Math.cos(L.a) + p.backCushionThickness * Math.sin(L.a);
+  const frameTop = L.loose && p.armStyle === 'none' ? Math.min(p.backTop, cushionTop + 0.05) : p.backTop;
+  const frameH = frameTop - p.legHeight;
   const tight = p.backMode === 'tight';
   const frame = place(puffy(p.innerSpan + OVERLAP, frameH, p.backFrameThickness, p.bodyPuff, tight ? mats.surface : mats.body, 2), 0, p.legHeight + frameH / 2, L.zBack + p.backFrameThickness / 2, 'back');
   parts.push(frame);
@@ -295,12 +297,12 @@ function buildChaise(p, mats) {
   if (p.pillowCount > 0) {
     const size = p.pillowSize;
     const ap = rad(p.pillowAngle);
-    const yaw = rad(20);
+    const yaw = rad(40);
     const outer = new THREE.Group();
     outer.position.set(sh * (W / 2 - p.headLength) - sh * (0.004 + (size / 2) * Math.sin(yaw)), 0, 0);
     outer.rotation.y = sh * yaw;
     const pivot = new THREE.Group();
-    pivot.position.set(0, p.seatHeight - tiltDeficit(edgeRadius(size * 0.25, p.pillowThickness, size, size), ap), 0);
+    pivot.position.set(0, p.seatHeight + 0.012 - tiltDeficit(edgeRadius(size * 0.25, p.pillowThickness, size, size), ap), 0);
     pivot.rotation.z = -sh * ap;
     const pillow = puffy(p.pillowThickness, size, size, size * 0.25, mats.accent, 2);
     pillow.position.set(-sh * p.pillowThickness / 2, size / 2, 0);

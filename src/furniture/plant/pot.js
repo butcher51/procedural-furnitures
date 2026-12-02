@@ -46,7 +46,7 @@ export function potProfile(p) {
   }
   if (p.rim === 'none' || rimH <= 0) return latheProfile([...foot, [R, h]], { steps: 1 });
   const Rb = R - out;
-  return latheProfile([...foot, [Rb, h - rimH], [R, h - rimH], [R, h]], { steps: 1 });
+  return latheProfile([...foot, [Rb, h - rimH], [R, h - 0.5 * rimH], [R, h]], { steps: 1 });
 }
 
 export function potShellOptions(p) {

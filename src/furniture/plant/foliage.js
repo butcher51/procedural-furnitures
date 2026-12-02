@@ -95,7 +95,7 @@ export function writeFoliage(records, colours) {
 const PROBE_COLOURS = new Proxy({}, { get: () => '#808080' });
 
 function probe(records) {
-  const sink = new FoliageSink();
+  const sink = new FoliageSink({ measureOnly: true });
   for (const rec of records) writeRecord(rec, sink, PROBE_COLOURS);
   return sink;
 }
@@ -200,20 +200,21 @@ function monstera(ctx) {
       const inner = open && i % 3 === 0;
       const outer = open && !inner;
       const d = reachMax * (outer ? lerp([0.8, 1], u[1]) : inner ? lerp([0.3, 0.6], u[1]) : lerp([0.55, 1], u[1])) * scale;
-      const hFrac = outer ? lerp([0.3, 0.6], u[2]) : inner ? lerp([0.7, 1], u[2]) : clamp(lerp([0.5, 1], u[2]) - 0.3 * p.droop * (d / reachMax - 0.5), 0.3, 1);
+      const hFrac = outer ? lerp([0.28, 0.55], u[2]) : inner ? lerp([0.65, 1], u[2]) : clamp(lerp([0.5, 1], u[2]) - 0.3 * p.droop * (d / reachMax - 0.5), 0.3, 1);
       const top = soilY + p.plantHeight * hFrac * (p.form === 'pole' ? 0.9 : 1);
       const rise = top - soilY;
+      const arch = open ? 0.3 : 0.12;
       const points = [
         base,
-        along(base, yaw, Math.min(0.12 * d, 0.25 * frame.mouthRadius), Math.max(frame.rimY + 0.05, soilY + 0.4 * rise)),
-        along(base, yaw, 0.6 * d, soilY + rise * (0.95 + 0.1 * (1 - p.droop))),
+        along(base, yaw, Math.min(arch * d, (open ? 0.6 : 0.25) * frame.mouthRadius), Math.max(frame.rimY + 0.05, soilY + 0.4 * rise)),
+        along(base, yaw, (open ? 0.75 : 0.6) * d, soilY + rise * (0.95 + 0.1 * (1 - p.droop))),
         along(base, yaw, d, top),
       ];
       const petiole = stem(points, 0.008, 0.005, 4, 6, 'stem', 'soil');
       const length = clamp(0.14 + 0.2 * p.plantHeight, 0.16, 0.45) * p.leafScale * lerp([0.85, 1.15], u[4]) * scale;
       const mature = d > 0.7 * reachMax;
       const blade = leaf({
-        base: points[3], yaw, pitch: clamp((outer ? lerp([-10, 15], u[3]) : inner ? lerp([10, 40], u[3]) : lerp([-5, 30], u[3]) - 25 * p.droop) + lift, -35, 75), roll: lerp([-15, 15], u[5]), length, width: length * 0.85, outline: 'split', rows: 7,
+        base: points[3], yaw, pitch: clamp((outer ? lerp([28, 52], u[3]) : inner ? lerp([35, 60], u[3]) : lerp([-5, 30], u[3]) - 25 * p.droop) + lift, -35, 75), roll: lerp(open ? [-40, 40] : [-15, 15], u[5]), length, width: length * 0.85, outline: 'split', rows: 7,
         fold: 8, curl: lerp([5, 25], p.droop), lobes: mature ? p.lobes : 0, col: mature ? 'leaf' : 'leaf2', col2: 'leaf2', splash: p.variegation === 'splash', splashSeed: p.foliageSeed + i, parent: petiole,
       });
       return [petiole, blade];
@@ -427,53 +428,113 @@ function axisPoint(rec) {
 
 const ribsFor = (radius) => clamp(Math.round(5 + radius * 50), 6, 10);
 
+const MIN_COLUMN_RADIUS = 0.02;
+const SCREEN_ROW_YAW = 126.6;
+
 function columnBodies(ctx, u) {
   const { p, frame, soilY } = ctx;
-  const count = Math.round(1 + p.density * 2);
-  const fractions = { 1: [1], 2: [1, 0.72], 3: [0.72, 1, 0.55] }[count];
-  const heights = fractions.map((f, i) => p.plantHeight * f * lerp([0.92, 1], u[i % u.length]));
-  let radii = heights.map((h) => clamp(0.022 + 0.05 * h, 0.03, 0.11));
-  const width = radii.reduce((a, b) => a + 2 * b, 0) + 0.012 * (count - 1);
-  const room = 1.5 * frame.mouthRadius;
-  if (width > room) radii = radii.map((r) => r * (room / width));
-  const total = radii.reduce((a, b) => a + 2 * b, 0) + 0.012 * (count - 1);
-  let x = -total / 2;
-  return heights.map((height, i) => {
-    const cx = x + radii[i];
-    x += 2 * radii[i] + 0.012;
-    return { cx, cz: (i % 2 === 0 ? -1 : 1) * 0.6 * radii[i] * (count > 1 ? 1 : 0), height, radius: radii[i], soilY };
-  });
+  const wanted = Math.round(1 + p.density * 2);
+  for (let count = wanted; count >= 1; count--) {
+    const fractions = { 1: [1], 2: [1, 0.72], 3: [0.72, 1, 0.55] }[count];
+    const heights = fractions.map((f, i) => p.plantHeight * f * lerp([0.92, 1], u[i % u.length]));
+    let radii = heights.map((h) => clamp(0.022 + 0.05 * h, 0.03, 0.11));
+    const outward = { 1: [0], 2: [-1, 1], 3: [-1, 0, 1] }[count];
+    const arrange = (list) => {
+      const gap = 1.1 * Math.min(...list);
+      let x = -(list.reduce((sum, r) => sum + 2 * r, 0) + gap * (count - 1)) / 2;
+      return list.map((radius, i) => {
+        const cx = x + radius;
+        x += 2 * radius + gap;
+        return { cx, cz: (i % 2 === 0 ? -1 : 1) * 0.7 * radius * (count > 1 ? 1 : 0), radius };
+      });
+    };
+    const reach = (list) => Math.max(...arrange(list).map((s) => Math.hypot(s.cx, s.cz) + s.radius));
+    const limit = 0.9 * frame.mouthRadius;
+    if (reach(radii) > limit) radii = radii.map((r) => r * (limit / reach(radii)));
+    if (count > 1 && Math.min(...radii) < MIN_COLUMN_RADIUS) continue;
+    return arrange(radii).map((s, i) => ({ ...s, height: heights[i], soilY, outward: outward[i] }));
+  }
+  return [];
+}
+
+const COLUMN_LEAN = [6, 10];
+
+function columnFrame(ctx, slot, lean) {
+  const [dx, dz] = dirOf(ctx.rowYaw);
+  const run = Math.tan(lean * RAD) * (ctx.frame.rimY - ctx.soilY + 0.02);
+  const shifted = slot.cx - slot.outward * run;
+  return { dx, dz, lean, base: [dx * shifted + dz * slot.cz, ctx.soilY - SOIL_SINK, dz * shifted - dx * slot.cz] };
+}
+
+function distanceToAxis(point, from, to) {
+  const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+  const w = [point[0] - from[0], point[1] - from[1], point[2] - from[2]];
+  const t = clamp((w[0] * d[0] + w[1] * d[1] + w[2] * d[2]) / (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), 0, 1);
+  return Math.hypot(w[0] - d[0] * t, w[1] - d[1] * t, w[2] - d[2] * t);
+}
+
+function slotAxis(ctx, slot, lean) {
+  const { dx, dz, base } = columnFrame(ctx, slot, lean);
+  const offset = slot.outward * Math.sin(lean * RAD) * slot.height;
+  return [base, [base[0] + dx * offset, base[1] + Math.cos(lean * RAD) * slot.height, base[2] + dz * offset]];
+}
+
+function armClear(axes, slots, self, path, ra) {
+  const margin = Math.max(0.025, ra);
+  return slots.every((other, k) => k === self || path.every((point) => distanceToAxis(point, axes[k][0], axes[k][1]) >= ra + other.radius + margin));
+}
+
+function armPath(stubBase, end, top) {
+  const points = [];
+  for (let s = 0; s <= 5; s++) points.push([0, 1, 2].map((k) => stubBase[k] + (end[k] - stubBase[k]) * (s / 5)));
+  for (let s = 1; s <= 6; s++) points.push([end[0], end[1] + (top - end[1]) * (s / 6), end[2]]);
+  return points;
 }
 
 function cactusColumn(ctx) {
   const { p, soilY } = ctx;
   const units = [];
+  ctx.rowYaw = SCREEN_ROW_YAW + 70 * ((ctx.off % 180) / 180 - 0.5);
   const slots = columnBodies(ctx, ctx.draws());
-  const yawLine = ctx.off;
+  const draws = slots.map(() => ctx.draws());
+  const tallest = Math.max(...slots.map((slot) => slot.height));
+  const sharedLean = Math.max(2, Math.min(lerp(COLUMN_LEAN, draws[0][7]), Math.atan((0.65 * ctx.frame.mouthRadius) / tallest) / RAD));
+  const leans = slots.map((slot) => (slot.outward === 0 ? 0 : sharedLean));
+  const axes = slots.map((slot, k) => slotAxis(ctx, slot, leans[k]));
   slots.forEach((slot, i) => {
-    const u = ctx.draws();
+    const u = draws[i];
     units.push(unit((scale) => {
-      const [dx, dz] = dirOf(yawLine + 90);
-      const base = [dx * slot.cx + dz * slot.cz, soilY - SOIL_SINK, dz * slot.cx - dx * slot.cz];
+      const { dx, dz, base } = columnFrame(ctx, slot, leans[i]);
+      const lean = slot.outward * leans[i];
+      const leanYaw = lean < 0 ? ctx.rowYaw + 180 : ctx.rowYaw;
       const height = slot.height * scale;
       const radius = slot.radius * (0.7 + 0.3 * scale);
-      const main = body({ shape: 'column', base, height: height + SOIL_SINK, radius, ribs: ribsFor(radius), col: 'leaf', parent: 'soil' });
+      const main = body({ shape: 'column', base, height: height + SOIL_SINK, radius, ribs: ribsFor(radius), col: 'leaf', yaw: leanYaw, tilt: Math.abs(lean), parent: 'soil' });
       const records = [main];
       const arms = slots.length === 1 && slot.height >= 0.45 ? 1 + Math.floor(u[0] * 2) : slot.height >= 0.6 ? Math.floor(u[0] * 3) : 0;
-      let yaw = ctx.off + 360 * u[1];
+      let yaw = slots.length === 1 ? SCREEN_ROW_YAW + (u[1] < 0.5 ? 0 : 180) + lerp([-50, 50], (u[1] * 2) % 1) : ctx.off + 360 * u[1];
       for (let a = 0; a < arms; a++) {
         const ya = soilY + height * lerp([0.35, 0.7], a === 0 ? u[2] : u[3]);
-        const axis = [base[0], ya, base[2]];
         const ra = radius * 0.62;
-        const stubBase = along(axis, yaw, 0.4 * radius, ya);
-        const stubLen = 0.6 * radius + lerp([0.1, 0.18], u[4]) * slot.height * scale;
-        const stub = body({ shape: 'column', base: stubBase, yaw, tilt: 82, height: stubLen, radius: ra, ribs: ribsFor(ra), col: 'leaf', parent: main });
-        const end = axisPoint(stub);
-        const room = soilY + height - end[1];
-        const elbowHeight = Math.min(lerp([0.18, 0.4], u[5]) * slot.height * scale, 0.85 * room);
-        records.push(stub);
-        if (elbowHeight > 0.04) records.push(body({ shape: 'column', base: end, height: elbowHeight, radius: ra, ribs: ribsFor(ra), col: 'leaf', parent: stub }));
-        yaw += 120 + 100 * u[6 + (a % 2)] * 0.5;
+        const along1 = (ya - base[1]) / Math.cos(Math.abs(lean) * RAD);
+        const axis = [base[0] + Math.sin(lean * RAD) * along1 * dx, ya, base[2] + Math.sin(lean * RAD) * along1 * dz];
+        const stubLen = Math.max(0.6 * radius + lerp([0.1, 0.18], u[4]) * slot.height * scale, 0.6 * radius + 2.2 * ra);
+        let chosen = null;
+        for (let t = 0; t < 12 && !chosen; t++) {
+          const tryYaw = yaw + 30 * t;
+          const [armX, armZ] = dirOf(tryYaw);
+          const towardNeighbour = armX * dx + armZ * dz;
+          if (slots.length > 1 && (slot.outward === 0 ? Math.abs(towardNeighbour) > 0.55 : slot.outward * towardNeighbour < 0.3)) continue;
+          const stubBase = along(axis, tryYaw, 0.4 * radius, ya);
+          const stub = body({ shape: 'column', base: stubBase, yaw: tryYaw, tilt: 82, height: stubLen, radius: ra, ribs: ribsFor(ra), col: 'leaf', parent: main });
+          const end = axisPoint(stub);
+          const elbow = Math.min(lerp([0.18, 0.4], u[5]) * slot.height * scale, 0.85 * (soilY + height - end[1]));
+          if (elbow < Math.max(0.04, 2 * ra)) continue;
+          if (armClear(axes, slots, i, armPath(stubBase, end, end[1] + elbow), ra)) chosen = { stub, end, yaw: tryYaw, elbow };
+        }
+        if (!chosen) continue;
+        records.push(chosen.stub, body({ shape: 'column', base: chosen.end, height: chosen.elbow, radius: ra, ribs: ribsFor(ra), col: 'leaf', parent: chosen.stub }));
+        yaw = chosen.yaw + 120 + 100 * u[6 + (a % 2)] * 0.5;
       }
       return records;
     }));
@@ -589,6 +650,11 @@ function trailing(ctx) {
       const top = along(base, yaw, out, soilY + Math.max(rise, 0.04));
       const mid = along(base, yaw, out * 0.3, soilY + Math.max(rise, 0.04) * 0.55);
       const petiole = stem([base, mid, top], 0.003, 0.002, 4, 2, 'stem', 'soil');
+      if (p.vineLeaf === 'pearl') {
+        const radius = m4(lerp([0.009, 0.012], u[4]) * Math.max(scale, 0.8));
+        const beads = [0.45, 0.65, 0.85, 1].map((t) => ({ k: 'pearl', base: v3(pathPoint(petiole.points, t)), radius, col: 'leaf', parent: petiole }));
+        return [petiole, ...beads];
+      }
       const length = lerp([0.07, 0.1], u[3]) * p.leafScale * scale;
       return [petiole, leaf({ base: top, yaw, pitch: lerp([10, 35], u[4]) + lift, roll: lerp([-10, 10], u[5]), length, width: length * 0.85, outline: 'heart', rows: 3, fold: 6, curl: 8, col: 'leaf', parent: petiole })];
     }));
@@ -707,9 +773,16 @@ export function layoutFoliage(p) {
   }
   balance(ctx, placed);
   const records = [soil, ...placed.flatMap((u) => u.records)];
-  const sink = probe(records);
-  const bounds = boundsOf(sink);
+  const soilSink = probe([soil]);
+  const bounds = boundsOf(soilSink);
+  let total = soilSink.triangles;
+  for (const u of placed.filter((unit) => unit.records.length)) {
+    total += u.tris;
+    bounds.x0 = Math.min(bounds.x0, u.bounds.x0); bounds.x1 = Math.max(bounds.x1, u.bounds.x1);
+    bounds.y0 = Math.min(bounds.y0, u.bounds.y0); bounds.y1 = Math.max(bounds.y1, u.bounds.y1);
+    bounds.z0 = Math.min(bounds.z0, u.bounds.z0); bounds.z1 = Math.max(bounds.z1, u.bounds.z1);
+  }
   const counts = { leaf: 0, frond: 0, stem: 0, body: 0, pearl: 0 };
   for (const rec of records) if (rec.k in counts) counts[rec.k]++;
-  return { records, tris: sink.triangles, bounds, counts, frame };
+  return { records, tris: total, bounds, counts, frame };
 }

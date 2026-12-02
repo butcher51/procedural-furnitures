@@ -263,7 +263,7 @@ export function harmoniousSecondary(primary, mode) {
   const { h, s, l } = primary;
   if (mode === 'light') return capSaturation(h, Math.min(s, 0.3) * 0.8, clamp(l + 0.25, 0.78, 0.88));
   if (mode === 'dark') return capSaturation(h, Math.min(s, 0.4), clamp(l - 0.28, 0.18, 0.3));
-  if (mode === 'complement') return capSaturation(h + 0.5, clamp(s * 0.9, 0.06, 0.38), contrastLightness(l, 0.3));
+  if (mode === 'complement') return capSaturation(h + 0.5, clamp(s * 0.6, 0.05, 0.26), contrastLightness(l, 0.3));
   if (mode === 'analogous') return capSaturation(h + 0.07, clamp(s, 0.06, 0.4), contrastLightness(l, 0.5));
   return capSaturation(0.11, 0.3, 0.93);
 }

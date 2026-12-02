@@ -1,5 +1,5 @@
 import { hsl, pickWood, STONE_TONES, FRAME_COLORS } from '../../core/color.js';
-import { paintColor, accentColor } from '../../core/palette.js';
+import { paintColor, accentColor, shade } from '../../core/palette.js';
 import { rollStyle, weightedPick } from '../../core/rng.js';
 import { clamp, lerp } from '../../core/math.js';
 
@@ -50,7 +50,8 @@ function generateTop(g, style) {
     let topHeight = style === 'cafe' && heightClass === 'bar' ? lerp([1.0, 1.07], uHeight) : lerp(HEIGHT[style], uHeight);
     if (style === 'coffee') topHeight = Math.min(topHeight, 0.45 * topLength);
     if (style === 'side') topHeight = Math.max(topHeight, topLength);
-    const topThickness = lerp(THICKNESS[style], uThick);
+    const thicknessRange = style === 'coffee' && topShape !== 'rect' ? [0.02, 0.045] : THICKNESS[style];
+    const topThickness = lerp(thicknessRange, uThick);
     const topEdge = lerp(style === 'trestle' ? [0.004, 0.02] : [0.004, 0.015], uEdge);
     const topExponent = topShape === 'rect' ? 10 : topShape === 'squircle' ? lerp([3, 5], uExp) : 2;
     const topSides = round ? (topLength <= 0.8 ? 18 : 24) : 0;
@@ -67,7 +68,7 @@ const LEG_PROFILE_WEIGHTS = {
   coffee: { straight: 0.3, tapered: 0.3, splayed: 0.4 },
   side: { straight: 0.4, tapered: 0.3, splayed: 0.3 },
 };
-const LEG_THICKNESS = { dining: [0.05, 0.09], coffee: [0.035, 0.06], side: [0.032, 0.048] };
+const LEG_THICKNESS = { dining: [0.05, 0.09], coffee: [0.035, 0.05], side: [0.032, 0.048] };
 const OVERHANG = { dining: [0.04, 0.14], coffee: [0.03, 0.1], side: [0.01, 0.05] };
 const MAX_LEG_EDGE = { dining: 0.13, coffee: 0.17, side: 0.14 };
 const APRON_CHANCE = { dining: 0.85, coffee: 0.4, side: 0.15 };
@@ -99,9 +100,12 @@ function legsBase(style, t, d) {
   if (style === 'side' && !rectLike) legCount = pickU(uCount, [[3, 0.55], [4, 0.45]]);
   const legProfile = pickU(uProfile, LEG_PROFILE_WEIGHTS[style]);
   let legThickness = lerp(LEG_THICKNESS[style], uThick);
+  if (style === 'coffee') legThickness = Math.min(legThickness, 0.13 * legHeight);
   const legSides = legProfile === 'turned' ? 8 : pickU(uSides, [[4, 0.5], [6, 0.25], [8, 0.25]]);
   const legTaper = legProfile === 'tapered' ? lerp([0.5, 0.75], uTaper) : legProfile === 'splayed' ? lerp([0.55, 0.8], uTaper) : 1;
-  const hasApron = legProfile === 'turned' || uApron < APRON_CHANCE[style];
+  const hasShelf = style !== 'dining' && uShelf < SHELF_CHANCE[style];
+  const bracketedCoffee = style === 'coffee' && (topShape === 'round' || hasShelf) && !rectLike;
+  const hasApron = legProfile === 'turned' || (uApron < APRON_CHANCE[style] && !bracketedCoffee);
   if (style === 'dining' && !hasApron) legThickness = Math.max(legThickness, 0.06);
   const edgeCap = Math.max(0.012, MAX_LEG_EDGE[style] - 1.2 * legThickness);
   const overhang = Math.min(lerp(OVERHANG[style], uOverhang) * (topShape === 'round' ? 0.5 : 1), edgeCap, 0.2 * Math.min(topLength, topDepth));
@@ -110,7 +114,6 @@ function legsBase(style, t, d) {
   let apronHeight = lerp(APRON_HEIGHT[style], uApronH);
   apronHeight = style === 'dining' ? Math.min(apronHeight, legHeight - 0.6) : Math.min(apronHeight, 0.35 * legHeight);
   const apronThickness = lerp([0.018, 0.025], uApronT);
-  const hasShelf = style !== 'dining' && uShelf < SHELF_CHANCE[style];
   let stretcher = pickU(uStretch, STRETCHER_WEIGHTS[style]);
   if (stretcher === 'h' && legCount !== 4) stretcher = 'perimeter';
   if (hasShelf) stretcher = 'none';
@@ -179,7 +182,10 @@ function generateBase(g, style, t) {
 function generatePalette(g) {
   return g.roll('palette', (r) => {
     const paint = paintColor(r);
-    const accent = accentColor(r, paint);
+    const drawn = accentColor(r, paint);
+    const hueGap = Math.abs(drawn.h - paint.h);
+    const complementary = Math.min(hueGap, 1 - hueGap) > 0.2;
+    const accent = complementary ? shade(paint, paint.l > 0.5 ? -0.25 : 0.25, 0.8) : drawn;
     return { paint: paint.hex, accent: accent.hex };
   });
 }
@@ -189,12 +195,12 @@ const TOP_FINISH_WEIGHTS = {
   trestle: { wood: 0.9, painted: 0.1, stone: 0 },
   coffee: { wood: 0.5, painted: 0.25, stone: 0.25 },
   side: { wood: 0.45, painted: 0.35, stone: 0.2 },
-  cafe: { wood: 0.35, painted: 0.25, stone: 0.4 },
+  cafe: { wood: 0.4, painted: 0.3, stone: 0.3 },
 };
 
 function baseModeWeights(style, topFinish) {
   const painted = topFinish === 'painted' ? 'accent' : 'painted';
-  if (style === 'cafe') return { black: 0.45, metal: 0.3, white: 0.1, [painted]: 0.08, wood: 0.07 };
+  if (style === 'cafe') return { black: 0.3, metal: 0.25, white: 0.12, [painted]: 0.15, wood: 0.18 };
   if (style === 'trestle') return { wood: 0.82, [painted]: 0.08, black: 0.1 };
   if (topFinish === 'wood') return { wood: 0.67, [painted]: 0.08, black: 0.15, white: 0.1 };
   return { wood: 0.28, black: 0.32, white: 0.17, metal: 0.17, [painted]: 0.06 };

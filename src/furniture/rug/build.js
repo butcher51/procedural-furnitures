@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { asFloorLayer } from '../../core/materials.js';
 import { paintVertices } from '../../core/fill.js';
+import { stableUVGenerator } from '../../core/geometry.js';
 import { hexToHsl } from '../../core/palette.js';
 import { fringeComb } from './fringe.js';
 import { hash01 } from './hash.js';
@@ -94,7 +95,7 @@ function bandGeometry(p, side) {
   shape.lineTo(x0 + r * (1 - COS45), height - r + r * COS45);
   shape.lineTo(x0, height - r);
   const length = 2 * (p.hz - p.corner) - 0.01;
-  const geometry = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false });
+  const geometry = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false, UVGenerator: stableUVGenerator });
   geometry.translate(0, 0, -length / 2);
   geometry.deleteAttribute('uv');
   geometry.clearGroups();

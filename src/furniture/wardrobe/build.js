@@ -25,7 +25,7 @@ function createMats(p, m) {
   for (const k of usedRoleKeys(p.roles)) {
     const kind = keyKind(k);
     if (kind === 'decor' || made.has(k)) continue;
-    if (kind === 'mirror') made.set(k, m.mirror({ color: keyColor(k), roughness: 0.2, metalness: 0.03 }));
+    if (kind === 'mirror') made.set(k, m.mirror({ color: keyColor(k), roughness: 0.2, metalness: 0.03, sheen: 1, seed: p.seed }));
     else made.set(k, kind === 'paper' ? paperMaterial(keyColor(k), m, p.seed) : materialFromKey(k, m, { grain: p.grain === 'none' ? 'plain' : p.grain, seed: p.seed, paintSheen: p.paintSheen }));
   }
   const role = (name) => (p.roles[name] ? made.get(p.roles[name]) : null);

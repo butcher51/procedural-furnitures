@@ -39,7 +39,8 @@ function bookcaseShape(u) {
   const boardThickness = lerp([0.016, 0.025], u[5]);
   const sideThickness = boardThickness * lerp([1, 1.4], u[6]);
   const shelfSpacing = pickU(u[8], { even: 0.6, graded: 0.4 });
-  const backKind = pickU(u[9], { panel: 0.8, none: 0.2 });
+  const rolledBack = pickU(u[9], { panel: 0.8, none: 0.2 });
+  const backKind = width < 0.8 ? 'panel' : rolledBack;
   const part = {
     ...NEUTRAL_SHAPE, style: 'bookcase', height, boardThickness, shelfSpacing, baseHeight: 0,
   };
@@ -240,8 +241,8 @@ function backWeights(shape, frameMode) {
   if (shape.backKind === 'brace') return { match: 1 };
   if (shape.backKind !== 'panel') return { none: 1 };
   return {
-    match: frameMode === 'white' ? 0 : 0.4,
-    accent: 0.25,
+    match: frameMode === 'white' ? 0 : frameMode === 'painted' ? 0.6 : 0.45,
+    accent: frameMode === 'painted' ? 0 : 0.2,
     paint: frameMode === 'painted' ? 0 : 0.15,
     wood: frameMode === 'wood' ? 0 : 0.2,
   };
@@ -267,9 +268,10 @@ function generateFinish(g, style, shape, base, palette) {
   const woodUsed = frameMode === 'wood' || boardMode === 'wood' || backMode === 'wood';
   const grain = woodUsed ? pickU(f.u[4], { fine: 0.3, plain: 0.5, bold: 0.2 }) : 'none';
   const { wood } = f;
+  const paleLeaning = style === 'leaning' && shape.width < 0.65 && swatch(palette.paint).l > 0.7;
   const frameColor = {
     wood: () => hsl(wood.h, wood.s, wood.l),
-    painted: () => palette.paint,
+    painted: () => (paleLeaning ? shade(swatch(palette.paint), -0.27).hex : palette.paint),
     white: () => FRAME_COLORS.white,
     black: () => FRAME_COLORS.black,
     metal: () => FRAME_COLORS.metal,
@@ -281,7 +283,7 @@ function generateFinish(g, style, shape, base, palette) {
   }[boardMode]();
   const backColor = {
     match: () => frameColor,
-    accent: () => pushFrom(swatch(palette.accent), hexToHsl(frameColor).l, 0.12).hex,
+    accent: () => pushFrom(shade(swatch(palette.accent), 0, 0.65), hexToHsl(frameColor).l, 0.12).hex,
     paint: () => palette.paint,
     wood: () => shade(wood, -0.05).hex,
     none: () => null,
@@ -306,11 +308,12 @@ function coverColours(r, mood, boardHue, boardSat) {
   if (mood === 'mixed') return Array.from({ length: 5 }, () => paintColor(r).hex);
   if (mood === 'pale') return Array.from({ length: 5 }, () => fabricColor(r, { mood: 'neutral' }).hex);
   let base = paintColor(r);
+  if (base.name === 'ochre') base = shade(base, 0, 0.5);
   if (boardSat > 0.08) {
     const d = ((base.h - boardHue + 1.5) % 1) - 0.5;
     if (Math.abs(d) < 0.1) base = capSaturation(boardHue + (d >= 0 ? 0.14 : -0.14) + 1, base.s, base.l);
   }
-  return [-0.15, -0.07, 0, 0.1, 0.2].map((dl) => shade(base, dl).hex);
+  return [-0.18, -0.08, 0, 0.1, 0.22].map((dl) => shade(base, dl).hex);
 }
 
 function dropLoneBooks(recs) {
@@ -334,13 +337,14 @@ function dropLoneBooks(recs) {
 export function contentsLayout(p) {
   const surfaces = bays(p);
   const frames = surfaces.some((s) => s.back);
+  const kinds = p.contentsMood === 'sparse' ? OBJECT_KINDS.filter((k) => k !== 'orb') : OBJECT_KINDS;
   return {
     surfaces,
     layout: layoutShelfContents(createRng(String(p.fillSeed)), surfaces, {
       mood: p.contentsMood,
       coverCount: 5,
       objectCount: 2,
-      objectKinds: frames ? [...OBJECT_KINDS, 'frame'] : OBJECT_KINDS,
+      objectKinds: frames ? [...kinds, 'frame'] : kinds,
       allowBins: p.style === 'cube',
       allowFrames: true,
       budget: CONTENT_BUDGET - frameTris(p),

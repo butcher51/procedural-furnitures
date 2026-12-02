@@ -3,6 +3,9 @@ import { pileNoise } from './hash.js';
 
 const COS45 = Math.SQRT1_2;
 const MIN_CROSS_SQUARED = 1e-14;
+const FOCUS_FADE = 0.9;
+const SPREAD_FULL = 0.7;
+const SPREAD_NONE = 0.25;
 const UP = [0, 1, 0];
 const DOWN = [0, -1, 0];
 
@@ -47,7 +50,15 @@ export function ringSlab({ outline, thickness, edgeRadius, zones, cap, profile =
     if (!ringCache.has(d)) ringCache.set(d, d === 0 ? outline.points : outline.inset(d).points);
     return ringCache.get(d);
   };
-  const ringAt = (d, y, jitter = null) => planAt(d).map(([x, z]) => [x, y + (jitter ? jitter(x, z) : 0), z]);
+  const ringAt = (d, y, jitter = null) => planAt(d).map(([x, z], i) => [x, y + (jitter ? jitter(x, z, i) : 0), z]);
+  const gap = (ring, i) => Math.hypot(ring[(i + 1) % count][0] - ring[i][0], ring[(i + 1) % count][1] - ring[i][1]);
+  const spreadAt = (d, i) => {
+    const base = gap(outline.points, i);
+    if (base < 1e-9) return 1;
+    const ratio = Math.min(gap(planAt(d), i), gap(planAt(d), (i + count - 1) % count)) / base;
+    const t = Math.max(0, Math.min(1, (ratio - SPREAD_NONE) / (SPREAD_FULL - SPREAD_NONE)));
+    return t * t * (3 - 2 * t);
+  };
 
   const first = zones[0];
   const topAtRim = heightAt(first, edgeRadius);
@@ -82,7 +93,8 @@ export function ringSlab({ outline, thickness, edgeRadius, zones, cap, profile =
     }
     distances.push(zone.to);
     const stations = distances.map((d, index) => {
-      const jitter = zone.jitter && index > 0 && index < distances.length - 1 ? (x, z) => zone.jitter.amp * Math.max(-0.5, Math.min(0.5, (pileNoise(zone.jitter.seed, x, z) - 0.5) * 2)) : null;
+      const fade = zone.jitter ? 1 - FOCUS_FADE * ((d - from) / (zone.to - from)) ** 2 : 1;
+      const jitter = zone.jitter && index > 0 && index < distances.length - 1 ? (x, z, i) => fade * spreadAt(d, i) * zone.jitter.amp * Math.max(-0.5, Math.min(0.5, (pileNoise(zone.jitter.seed, x, z) - 0.5) * 2)) : null;
       return { d, y: heightAt(zone, d), verts: ringAt(d, heightAt(zone, d), jitter) };
     });
     return { zone, stations };

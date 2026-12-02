@@ -77,7 +77,10 @@ export function createPanel({ root, onReroll, onReset, onCopyLink, onSolo, onTog
 
   function render({ definition, number, params, rolls, single, flash }) {
     const rerolled = Object.values(rolls).some((count) => count > 0);
-    const subtitle = `${params.style ?? ''}${rerolled ? ' · re-rolled' : ''}`;
+    const { sections } = definition.describe(params);
+    const styleRow = sections.find((section) => section.group === 'style')?.rows[0]?.[1];
+    const styleName = typeof styleRow === 'string' && styleRow ? styleRow : (params.style ?? '');
+    const subtitle = `${styleName}${rerolled ? ' · re-rolled' : ''}`;
     title.textContent = `${definition.label} ${number}`;
     seedLabel.textContent = params.seed;
     seedLabel.title = params.seed;
@@ -86,7 +89,6 @@ export function createPanel({ root, onReroll, onReset, onCopyLink, onSolo, onTog
     sub.textContent = subtitle;
     const groups = new Map(definition.groups.map((g) => [g.id, g]));
     const keys = shortcutKeys(definition);
-    const { sections } = definition.describe(params);
     const key = `${definition.id}/${number}`;
     const sameItem = previous.key === key;
     const cells = new Map();

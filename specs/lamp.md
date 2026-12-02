@@ -166,7 +166,8 @@ uBlockD, uBlockH, uLower, uUpper, uHead, uYaw, uSuspension, uCanopy, uFitter (22
 (sin lowerTilt, cos lowerTilt) in the arm plane; head joint H = E + upperArm · (cos upperAngle, sin upperAngle). Then
 clamp, in this order, until all hold: (1) H.y − (shade length) ≥ foot top + 0.10 (head never on the plinth): raise
 upperAngle in 5° steps; (2) the cone rim stays inside the plinth's top rectangle shrunk by 0.03 in plan (head reaches
-over the plinth, not past it): pull lowerTilt back in 5° steps; (3) H.y ≤ 0.72 above the foot. The foot is then placed
+over the plinth, not past it): pull lowerTilt back in 5° steps, so the lower arm may lean back to about −35° when
+fitting the plinth (71 % of generated task lamps end below 0°); (3) H.y ≤ 0.72 above the foot. The foot is then placed
 on the plinth at the rear, opposite the head direction: foot centre = −0.5 × (head plan offset), clamped inside the
 plinth top minus the foot radius. `armPose` stores the solved points (mm-rounded) for build and the lamp's own
 balance check.

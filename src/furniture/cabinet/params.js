@@ -33,7 +33,7 @@ function generateShape(g, style, kind) {
     if (form === 'sideboard') height = Math.min(height, width / 1.6);
     if (form === 'tv') height = Math.min(height, width / 2.5);
     const depth = Math.min(lerp(DEPTH[form], uDepth), 0.9 * width);
-    const topThickness = lerp(TOP_T[style], uTopT);
+    const topThickness = Math.min(lerp(TOP_T[style], uTopT), form === 'tv' ? 0.026 : 0.05);
     const topEdge = Math.min(lerp([0.003, 0.008], uEdge), 0.4 * topThickness);
     return { form, width, height, depth, panel: lerp(PANEL[style], uPanel), topThickness, topOverhang, topEdge };
   });
@@ -282,10 +282,13 @@ function generateFinish(g, style, shape, base, fronts, hardware, palette) {
   } else if (hardware.drawerHandle !== 'none') hardwareFinish = 'front';
   const frontSwatch = swatch(keyColor(frontKey));
   const leatherHex = Math.abs(frontSwatch.l - f.leather.l) < 0.2 ? shade(f.leather, frontSwatch.l < 0.45 ? 0.22 : -0.12).hex : f.leather.hex;
+  const frontL = frontSwatch.l;
+  if (hardwareFinish === 'brass' && frontL > 0.78) hardwareFinish = 'black';
+  if ((hardwareFinish === 'black' || hardwareFinish === 'metal') && frontL < 0.3) hardwareFinish = 'brass';
   const hardwareKey = {
     none: null, front: null, brass: key('brass', brass), black: key('black', FRAME_COLORS.black), metal: key('metal', FRAME_COLORS.metal),
     white: key('white', FRAME_COLORS.white), leather: key('leather', leatherHex),
-    wood: keyKind(frontKey) === 'wood' ? frontKey : key('wood', woodHex),
+    wood: keyKind(frontKey) === 'wood' ? key('wood', shade(frontSwatch, frontL < 0.4 ? 0.2 : -0.18).hex) : key('wood', woodHex),
   }[hardwareFinish];
   const baseFinish = pickU(f.uBase, baseFinishWeights(style, base.baseKind));
   const bodySwatch = swatch(keyColor(bodyKey));
@@ -318,7 +321,7 @@ function generateFinish(g, style, shape, base, fronts, hardware, palette) {
     topFinish,
     woodName: woodUsed ? f.wood.name : null,
     leatherName: f.leather.name,
-    grain: woodUsed ? pickU(f.uGrain, wide ? GRAIN_WEIGHTS.wide : form === 'nightstand' ? GRAIN_WEIGHTS.small : GRAIN_WEIGHTS.normal) : 'none',
+    grain: woodUsed ? pickU(f.uGrain, style === 'industrial' ? GRAIN_WEIGHTS.small : wide ? GRAIN_WEIGHTS.wide : form === 'nightstand' ? GRAIN_WEIGHTS.small : GRAIN_WEIGHTS.normal) : 'none',
     stoneName: stoneUsed ? f.stone.name : null,
     hardwareFinish: roles.hardware ? hardwareFinish : hardwareFinish === 'front' ? 'front' : 'none',
     baseFinish,
