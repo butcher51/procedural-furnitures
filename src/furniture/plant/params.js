@@ -78,7 +78,7 @@ function generateShape(g, style, kind) {
     let height;
     if (small) {
       height = lerp(HEIGHT_RANGE[style][form], u.height);
-      potD = style === 'trailing' ? lerp([0.15, 0.28], u.potD) : form === 'cluster' ? clamp(height * lerp([0.9, 1.4], u.potD), 0.16, 0.28) : clamp(height * lerp([0.8, 1.2], u.potD), 0.14, 0.34);
+      potD = style === 'trailing' ? lerp([0.15, 0.28], u.potD) : form === 'cluster' ? clamp(height * lerp([0.9, 1.4], u.potD), 0.16, 0.28) : clamp(height * lerp([0.8, 1.2], u.potD), 0.14, 0.28);
       spread = potD * (style === 'trailing' ? lerp([0.9, 1.3], u.spread) : lerp([0.8, 1.6], u.spread));
     } else {
       const sizes = plantSizes(style, form, u, 0);
@@ -91,7 +91,8 @@ function generateShape(g, style, kind) {
     potD = Math.max(potD, 0.2 * height, small || style === 'monstera' ? 0.3 * spread : 0);
     const aspectRange = body === 'bowl' && kind === 'footed' ? ASPECT.footed : ASPECT[kind];
     let potHeight = clamp(potD * lerp(aspectRange, u.aspect), 0.08, 0.7);
-    if (style === 'cactus' && form !== 'column') potHeight = Math.min(potHeight, Math.max(0.08, 1.2 * height));
+    if (style === 'cactus' && form !== 'column') potHeight = Math.min(potHeight, Math.max(0.08, 0.8 * (form === 'cluster' ? 0.8 : 0.7) * height));
+    if (style === 'palm') potHeight = Math.min(0.7, Math.max(potHeight, 0.18 * height));
     const taper = lerp(TAPER[kind], u.taper);
     const bellyAt = body === 'belly' ? lerp([0.45, 0.6], u.belly) : body === 'bowl' ? lerp([0.7, 0.85], u.belly) : 1;
     const neck = body === 'belly' ? lerp([0.7, 0.85], u.neck) : body === 'bowl' ? lerp([0.92, 1], u.neck) : 1;
@@ -232,7 +233,7 @@ function generatePalette(g, foliage) {
   });
 }
 
-const GREEN_PAINTS = ['sage', 'olive', 'forest'];
+const GREEN_PAINTS = ['sage', 'olive', 'forest', 'teal'];
 
 const POT_FINISH = {
   tapered: { terracotta: 0.45, matte: 0.2, glazed: 0.2, white: 0.1, stone: 0.05 },

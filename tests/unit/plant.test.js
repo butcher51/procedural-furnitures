@@ -379,6 +379,41 @@ test('the plant material is the only vertex-colour role and the pot is never ver
   }
 });
 
+test('the leg-stand ring stays outside the pot wall at every vertex', () => {
+  let checked = 0;
+  for (const p of all) {
+    if (p.standKind !== 'legs') continue;
+    const frame = potFrame(p);
+    withBuilt(p, ({ parts }) => {
+      const ring = parts.filter((part) => part.isGroup)[1];
+      checked++;
+      ring.traverse((mesh) => {
+        if (!mesh.isMesh) return;
+        const pos = mesh.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          const q = normalisedRadius(p.sectionExponent, x, z);
+          assert.ok(q >= frame.outerExtentAt(y) - 0.0015, `${p.seed}: ring vertex at y ${y.toFixed(3)} inside the wall (${q.toFixed(3)} < ${frame.outerExtentAt(y).toFixed(3)})`);
+        }
+      });
+    });
+  }
+  assert.ok(checked > 50);
+});
+
+test('cactus clusters and rosettes rise clearly above the rim', () => {
+  const ratios = { cluster: [], rosette: [] };
+  for (const p of all) {
+    if (p.style !== 'cactus' || p.form === 'column') continue;
+    const frame = potFrame(p);
+    ratios[p.form].push((p.overallHeight - frame.rimY) / p.potHeight);
+  }
+  for (const [form, list] of Object.entries(ratios)) {
+    list.sort((a, b) => a - b);
+    assert.ok(list[Math.floor(list.length / 2)] >= 0.9, `${form}: median above-rim ratio ${list[Math.floor(list.length / 2)].toFixed(2)}`);
+  }
+});
+
 test('describe lists the spec rows', () => {
   for (const p of all.slice(0, 300)) {
     const { sections, swatches } = plant.describe(p);

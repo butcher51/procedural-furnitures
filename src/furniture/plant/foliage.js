@@ -197,8 +197,8 @@ function monstera(ctx) {
       const nominal = clamp(0.14 + 0.2 * p.plantHeight, 0.16, 0.45) * p.leafScale * lerp([0.85, 1.15], u[4]);
       const reachMax = Math.max(0.08, Math.min(half, REACH_LIMIT - 0.04) - 0.75 * nominal) * (p.form === 'pole' ? 0.75 : 1);
       const open = p.form === 'open';
-      const outer = open && i % 2 === 1;
-      const inner = open && !outer;
+      const inner = open && i % 3 === 0;
+      const outer = open && !inner;
       const d = reachMax * (outer ? lerp([0.8, 1], u[1]) : inner ? lerp([0.3, 0.6], u[1]) : lerp([0.55, 1], u[1])) * scale;
       const hFrac = outer ? lerp([0.3, 0.6], u[2]) : inner ? lerp([0.7, 1], u[2]) : clamp(lerp([0.5, 1], u[2]) - 0.3 * p.droop * (d / reachMax - 0.5), 0.3, 1);
       const top = soilY + p.plantHeight * hFrac * (p.form === 'pole' ? 0.9 : 1);
@@ -213,7 +213,7 @@ function monstera(ctx) {
       const length = clamp(0.14 + 0.2 * p.plantHeight, 0.16, 0.45) * p.leafScale * lerp([0.85, 1.15], u[4]) * scale;
       const mature = d > 0.7 * reachMax;
       const blade = leaf({
-        base: points[3], yaw, pitch: clamp((outer ? lerp([-10, 15], u[3]) : inner ? lerp([10, 40], u[3]) : lerp([-5, 30], u[3]) - 25 * p.droop) + lift, -35, 75), roll: lerp(open ? [-40, 40] : [-15, 15], u[5]), length, width: length * 0.85, outline: 'split', rows: 7,
+        base: points[3], yaw, pitch: clamp((outer ? lerp([-10, 15], u[3]) : inner ? lerp([10, 40], u[3]) : lerp([-5, 30], u[3]) - 25 * p.droop) + lift, -35, 75), roll: lerp([-15, 15], u[5]), length, width: length * 0.85, outline: 'split', rows: 7,
         fold: 8, curl: lerp([5, 25], p.droop), lobes: mature ? p.lobes : 0, col: mature ? 'leaf' : 'leaf2', col2: 'leaf2', splash: p.variegation === 'splash', splashSeed: p.foliageSeed + i, parent: petiole,
       });
       return [petiole, blade];
@@ -260,12 +260,12 @@ function fiddle(ctx) {
       const u = ctx.draws();
       units.push(unit(() => {
         const trunk = trunks[0];
-        const t = lerp([0.85, 1], b / k);
+        const t = lerp([0.75, 1], b / k);
         const start = pathPoint(trunk.points, t);
         const yaw = ctx.off + (b * 360) / k + lerp([-15, 15], u[0]);
         const len = branchLength * lerp([0.9, 1.1], u[1]);
         const out = along(start, yaw, len * 0.4, start[1] + len * 0.35);
-        const tip = along(start, yaw, len, start[1] + len * 0.75);
+        const tip = along(start, yaw, len, start[1] + len * lerp([0.5, 1.1], u[2]));
         const branch = stem([start, out, tip], 0.007, 0.004, 4, 3, 'trunk', trunk);
         branches[b] = branch;
         return [branch];
@@ -364,7 +364,7 @@ function palm(ctx) {
       units.push(unit((scale, lift) => {
         const yaw = ctx.azimuth(i, u[2]);
         const pitch = clamp(lerp([68, 85], u[0]) + lift, 30, 88);
-        const curl = lerp([20, 45], p.droop);
+        const curl = i % 2 === 1 ? lerp([45, 70], p.droop) : lerp([20, 45], p.droop);
         const crown = p.plantHeight * lerp([0.12, 0.25], u[3]);
         const root = along([0, 0, 0], yaw, 0.06 * frame.mouthRadius, soilY - SOIL_SINK);
         const top = along([0, 0, 0], yaw, 0.15 * frame.mouthRadius, soilY + crown);
@@ -441,7 +441,7 @@ function columnBodies(ctx, u) {
   return heights.map((height, i) => {
     const cx = x + radii[i];
     x += 2 * radii[i] + 0.012;
-    return { cx, height, radius: radii[i], soilY };
+    return { cx, cz: (i % 2 === 0 ? -1 : 1) * 0.6 * radii[i] * (count > 1 ? 1 : 0), height, radius: radii[i], soilY };
   });
 }
 
@@ -454,7 +454,7 @@ function cactusColumn(ctx) {
     const u = ctx.draws();
     units.push(unit((scale) => {
       const [dx, dz] = dirOf(yawLine + 90);
-      const base = [dx * slot.cx, soilY - SOIL_SINK, dz * slot.cx];
+      const base = [dx * slot.cx + dz * slot.cz, soilY - SOIL_SINK, dz * slot.cx - dx * slot.cz];
       const height = slot.height * scale;
       const radius = slot.radius * (0.7 + 0.3 * scale);
       const main = body({ shape: 'column', base, height: height + SOIL_SINK, radius, ribs: ribsFor(radius), col: 'leaf', parent: 'soil' });
@@ -520,7 +520,7 @@ function cactusCluster(ctx) {
   return slots.map((slot, i) => unit((scale) => {
     const u = slot.u;
     const radius = slot.radius * (0.7 + 0.3 * scale);
-    const height = Math.min(2 * radius * lerp([0.9, 1.8], u[2]), p.plantHeight) * scale + 0.02;
+    const height = Math.min(Math.max(2 * radius * 1.2, p.plantHeight * lerp([0.55, 1], u[2])), p.plantHeight) * scale + 0.02;
     const shape = height / (2 * radius) < 1.25 ? 'globe' : 'column';
     const main = body({ shape, base: [slot.x, soilY - SOIL_SINK, slot.z], height: height + SOIL_SINK, radius, ribs: ribsFor(radius), col: 'leaf', parent: 'soil' });
     const records = [main];
@@ -578,12 +578,13 @@ function trailing(ctx) {
   const { p, frame, soilY } = ctx;
   const units = [];
   const n = Math.round(8 + p.density * 12);
+  const lowMound = p.standKind === 'none' || p.standKind === 'saucer';
   for (let i = 0; i < n; i++) {
     const u = ctx.draws();
     units.push(unit((scale, lift) => {
       const yaw = ctx.azimuth(i, u[6]);
       const base = along([0, 0, 0], yaw, 0.5 * frame.mouthRadius * u[0], soilY - SOIL_SINK);
-      const rise = p.plantHeight * lerp([0.25, 0.55], u[1]);
+      const rise = p.plantHeight * lerp(lowMound ? [0.15, 0.35] : [0.25, 0.55], u[1]);
       const out = lerp([0.02, 0.07], u[2]) * scale;
       const top = along(base, yaw, out, soilY + Math.max(rise, 0.04));
       const mid = along(base, yaw, out * 0.3, soilY + Math.max(rise, 0.04) * 0.55);
@@ -604,7 +605,7 @@ function trailing(ctx) {
       const wide = lerp([0.01, 0.03], p.droop);
       const ringMin = frame.ring ? frame.ring.radius + 0.012 : 0;
       const hang = (y, frac) => Math.max(frame.outerExtentAt(y) + 0.02, ringMin) + wide * frac;
-      const rimR = frame.outerExtentAt(rimY - 0.001) + 0.012;
+      const rimR = frame.outerExtentAt(rimY - 0.001) + 0.02;
       const wallY = rimY - 0.025;
       const pts = [
         along([0, 0, 0], yaw, 0.6 * frame.mouthRadius, soilY - SOIL_SINK),
@@ -617,7 +618,7 @@ function trailing(ctx) {
       const records = [vine];
       const lowPot = p.standKind === 'none' || p.standKind === 'saucer';
       const pearls = p.vineLeaf === 'pearl';
-      const spacing = pearls ? lerp([0.014, 0.02], u[2]) : lowPot ? lerp([0.04, 0.06], u[2]) : lerp([0.05, 0.09], u[2]);
+      const spacing = pearls ? lerp([0.014, 0.02], u[2]) : lowPot ? lerp([0.025, 0.035], u[2]) : lerp([0.05, 0.09], u[2]);
       const tRim = 3 / (pts.length - 1);
       const count = Math.floor(drop / spacing);
       const size = lerp([0.05, 0.08], u[3]) * p.leafScale * scale * (lowPot ? 0.7 : 0.85);

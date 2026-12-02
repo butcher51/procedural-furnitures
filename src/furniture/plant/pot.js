@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { latheProfile, latheShell, latheShellTris, radiusAt } from '../../core/lathe.js';
+import { tube } from '../../core/geometry.js';
 import { buildLegs, buildPedestal, buildStretchers, legLines } from '../../core/supports.js';
 import { grainAlong } from '../../core/patterns.js';
 
@@ -67,7 +68,7 @@ export function saucerProfile(p) {
 }
 
 export function ringGeometry(p, profile) {
-  const lift = Math.max(0.005, p.ringLift);
+  const lift = Math.max(0.005, p.ringLift) + p.railRadius;
   return { y: p.standHeight + p.ringLift, radius: radiusAt(profile, lift) * cornerFactor(p.sectionExponent) + p.railRadius };
 }
 
@@ -106,13 +107,29 @@ function pegParams(p) {
   return { legCount: pegCount(p), legThickness: FOOTED_PEG.thickness, legSides: FOOTED_PEG.sides, legTaper: FOOTED_PEG.taper, legSplay: Math.min(0.03, 0.35 * p.footHeight) };
 }
 
+export const RING_POINTS = 16;
+
+export function ringPoints(p, profile) {
+  const { y, radius } = ringGeometry(p, profile);
+  return Array.from({ length: RING_POINTS }, (_, i) => {
+    const a = (i / RING_POINTS) * Math.PI * 2;
+    return new THREE.Vector3(radius * Math.cos(a), y, radius * Math.sin(a));
+  });
+}
+
+function buildRing(p, profile, mat) {
+  const group = new THREE.Group();
+  group.add(tube(ringPoints(p, profile), p.railRadius, 6, mat, true, 48));
+  return group;
+}
+
 export function buildStand(p, mat, profile) {
   const parts = [];
   if (p.standKind === 'legs') {
     const fp = legFootprint(p, profile);
     parts.push(buildLegs(p, { frame: mat }, fp));
     const lines = legLines(p, fp);
-    parts.push(buildStretchers(lines, 'ring', p.legHeight, { radius: p.railRadius, sides: 6 }, mat));
+    parts.push(buildRing(p, profile, mat));
     parts.push(buildStretchers(lines, 'cross', p.standHeight - p.railRadius, { radius: p.railRadius, sides: 6 }, mat));
   } else if (p.standKind === 'pedestal') {
     parts.push(
@@ -179,7 +196,7 @@ export function potFrame(p) {
   const exponent = p.sectionExponent;
   const innerRadiusAt = (y) => Math.max(0.01, radiusAt(profile, y) - 1.12 * p.wall - 0.001);
   const soilLocal = p.potHeight - p.soilDepth;
-  const soilRadius = Math.floor(Math.min(innerRadiusAt(soilLocal - 0.01), innerRadiusAt(soilLocal)) * 1000) / 1000 - 0.001;
+  const soilRadius = Math.floor(Math.min(...[-0.01, -0.005, -0.001, -0.0001, 0].map((d) => innerRadiusAt(soilLocal + d))) * 1000) / 1000 - 0.001;
   const footRadius = profile[0][0];
   const inscribed = (radius, count) => radius * Math.cos(Math.PI / count);
   const contactRadius = p.standKind === 'legs'
