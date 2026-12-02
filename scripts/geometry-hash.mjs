@@ -5,7 +5,14 @@ const waves = [
   { name: 'wave 1', file: new URL('../tests/golden/wave1-geometry-hashes.json', import.meta.url), hashes: wave1Hashes },
   { name: 'wave 2', file: new URL('../tests/golden/wave2-geometry-hashes.json', import.meta.url), hashes: wave2Hashes },
 ];
-const check = process.argv.includes('--check');
+const serialise = (hashes) => {
+  const types = Object.entries(hashes).map(([type, entries]) => {
+    const lines = Object.entries(entries).map(([key, digest]) => `  ${JSON.stringify(key)}: ${JSON.stringify(digest)}`);
+    return ` ${JSON.stringify(type)}: {\n${lines.join(',\n')}\n }`;
+  });
+  return `{\n${types.join(',\n')}\n}\n`;
+};
+const check =process.argv.includes('--check');
 const only = process.argv.find((a) => a.startsWith('--wave='))?.slice(7);
 const selected = waves.filter((w) => !only || w.name === `wave ${only}`);
 
@@ -20,7 +27,7 @@ for (const wave of selected) {
       console.log(`${wave.name} ${type}: ${diff.length} of ${Object.keys(entries).length} items differ${diff.length ? ` (${diff.slice(0, 8).join(', ')})` : ''}`);
     }
   } else {
-    writeFileSync(wave.file, `${JSON.stringify(next, null, 1)}\n`);
+    writeFileSync(wave.file, serialise(next));
     for (const [type, entries] of Object.entries(next)) console.log(`${wave.name} ${type}: ${Object.keys(entries).length} hashes written`);
   }
 }
