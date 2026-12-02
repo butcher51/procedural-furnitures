@@ -3,7 +3,12 @@
 Each task is sized for one agent run and can become a GitHub issue for `claude-orchestrator`
 (label `agent:ready`). The **Agent** column names the `.claude/agents` role to put in the issue body.
 
-## Status (2026-11-18, end of session)
+## Status (2026-12-02)
+
+- M5 wave 3 built on `wave3-integration`: lamp, plant, rug, wardrobe registered; kit streams K1–K4 and T1 merged; 587 tests green; invariants 500/500 per type; wave-1 and wave-2 geometry digests (now Node-version independent) unchanged. Visual review passed: lamp r2, rug r3, plant r3, wardrobe r2 (minors deferred below).
+- Pending before the ★ wave-3 gate: U1 app stream (shared PointLight + `lightSources`, `view.soloElevation`, evening theme) sits uncommitted on `wave3/u1-app-2`; then /code-review and the `wave3-integration` → main PR.
+
+## Status (2026-11-18)
 
 - M0–M4 done. ★ Wave 1 approved (PR #8, merged). M3.5 (shader patterns, All view, smaller grids) merged (PR #9). ★ Wave 2 approved (PR #11, `wave2-integration` → main; includes PR #10 specs) — merge PR #11 if not yet merged.
 - Registered types: chair, stool, table, bench, sofa, shelf, cabinet, desk, bed (+ All view). 359 tests; invariants 500/500 per type; W6 wave-1 geometry hashes unchanged; 60 fps full grids (RTX 3070).
@@ -33,6 +38,10 @@ Each task is sized for one agent run and can become a GitHub issue for `claude-o
 - **Cabinet (wave 2, `reviews/cabinet-2.md`):** knobs still look lumpy; centred knob on short nightstand doors reads low; lip/brass on cream (#19); black-on-black fronts lose detail; wood-on-wood hardware invisible; fully open TV4/NS4 read as shelves; bold grain on thick industrial tops; thick painted tops on low TVs read as benches.
 - **Desk (wave 2, `reviews/desk-2.md`):** dark near-match ring pulls faint on dark wood; inlay can still read as a runner beside a riser (fresh2 #17); drawer-less panel desks read as tables/benches.
 - **Bed (wave 2, `reviews/bed-2.md`):** upper bunk casts a hard shadow slab on the backdrop; four-poster head-post shadow band across bedding; all-pale beds fade on the floor; busy duvet/upholstery hue pairs; some pale four-posters remain.
+- **Lamp (wave 3, `reviews/lamp-2.md`):** arc tube still kinks into the shade drop; torchiere bowl insides flat white in the day theme (recheck with the evening theme); charcoal plinth under a pale body (snap #7); `specs/lamp.md` should note the lower arm may lean back to about −35° when fitting the plinth.
+- **Rug (wave 3, `reviews/rug-3.md`):** faint shag fan at solo size (snap #19, #29); serged shag band reads slightly as a tray; dot grid cut into half-dots at the field edge (fresh2 #45); fine lattices fade in far rows.
+- **Plant (wave 3, `reviews/plant-3.md`):** saguaro arm through a neighbouring body (fresh2 #24); two touching parallel cactus columns (fresh2 #11, #37); monstera `open` still upright with edge-on leaves; tall fiddle/monstera in shallow bowls top-heavy; small notches inside rolled rims; pearl mounds use heart leaves; light `fresh` greens slightly dusty; palm build time ≈ 5 ms p50 in Node (over the 4 ms median budget, browser timing pending); app header shows the raw style id ("sword").
+- **Wardrobe (wave 3, `reviews/wardrobe-2.md`):** dark walnut `plain` grain still swirls on 1.8 m doors (force `fine` or lower contrast on dark wood); barn "charcoal" renders as a light cool grey; faint door detail and small grey knobs on very dark matching paint (snap #23); tall narrow open bays half empty (fresh2 #17); large mirror panes flat pale grey (optional highlight band).
 
 ## M0 — Bootstrap
 
