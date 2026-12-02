@@ -35,9 +35,14 @@ function showSecondary(p) {
   return p.seatMaterial === 'fabric' && p.fabricPattern.kind !== 'linen';
 }
 
+function renderedGrain(p) {
+  if (p.grain !== 'bold') return p.grain;
+  return p.style === 'plank' ? 'plain' : 'fine';
+}
+
 function patternRow(p) {
   if (p.seatMaterial === 'painted') return 'painted (solid)';
-  if (p.seatMaterial === 'wood') return `${p.grain} grain`;
+  if (p.seatMaterial === 'wood') return `${renderedGrain(p)} grain`;
   return fabricName(p.fabricPattern);
 }
 
@@ -97,7 +102,7 @@ export default {
     const m = kit.materials;
     const slatted = p.style === 'park' || p.style === 'garden' || p.style === 'platform';
     const plank = p.style === 'plank';
-    const grain = p.grain === 'bold' ? (plank ? 'plain' : 'fine') : p.grain;
+    const grain = renderedGrain(p);
     const wood = () => m.wood(p.woodSwatch, { grain, seed: p.seed, scale: slatted ? 1.6 : plank ? 0.6 : 1 });
     let surface;
     if (p.seatMaterial === 'wood') surface = wood();

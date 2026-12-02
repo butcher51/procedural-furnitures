@@ -75,7 +75,7 @@ function buildLegged(p, mats) {
   }
   const lines = legLines(legParams, fp);
   if (p.legProfile === 'turned') {
-    const block = Math.min(Math.max(p.apronHeight, 0.07), p.legHeight * 0.4);
+    const block = Math.min(Math.max(apronHeight, 0.07), p.legHeight * 0.4);
     const blocks = [[p.legHeight - block, p.legHeight]];
     for (const line of lines) {
       const post = turnedPost({ height: p.legHeight, thickness: p.legThickness, blocks }, mats.frame);

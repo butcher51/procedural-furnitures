@@ -459,7 +459,8 @@ function motifSpacing(fieldMotif, spacingRange, spacingU, widthRange, widthU, la
   const base = round(lerp(spacingRange[0], spacingRange[1], spacingU), 0.005);
   if (fieldMotif !== 'dots') return { spacing: base, width, patternSeed };
   const fit = fitDots(base, width, layout, patternSeed);
-  return { spacing: fit.spacing, width: Math.floor(fit.radius * 200) / 200, patternSeed: fit.patternSeed };
+  const fittedWidth = fit.radius < width ? Math.floor(fit.radius * 200) / 200 : width;
+  return { spacing: fit.spacing, width: fittedWidth, patternSeed: fit.patternSeed };
 }
 
 function patternParams(style, kind, layout, r) {

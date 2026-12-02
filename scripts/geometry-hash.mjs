@@ -12,7 +12,7 @@ const serialise = (hashes) => {
   });
   return `{\n${types.join(',\n')}\n}\n`;
 };
-const check =process.argv.includes('--check');
+const check = process.argv.includes('--check');
 const only = process.argv.find((a) => a.startsWith('--wave='))?.slice(7);
 const selected = waves.filter((w) => !only || w.name === `wave ${only}`);
 

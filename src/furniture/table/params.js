@@ -186,7 +186,7 @@ function generatePalette(g) {
     const hueGap = Math.abs(drawn.h - paint.h);
     const complementary = Math.min(hueGap, 1 - hueGap) > 0.2;
     const accent = complementary ? shade(paint, paint.l > 0.5 ? -0.25 : 0.25, 0.8) : drawn;
-    return { paint: paint.hex, accent: typeof accent === 'string' ? accent : accent.hex };
+    return { paint: paint.hex, accent: accent.hex };
   });
 }
 

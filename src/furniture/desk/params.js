@@ -342,13 +342,13 @@ function generateFinish(g, p) {
   const frontColor = frontMode === 'top' ? topColor : bodyColor;
   let hardwareColor = {
     none: () => null,
-    match: () => frontColor,
+    match: () => shade(swatch(frontColor), lightness(frontColor) < 0.5 ? 0.22 : -0.22).hex,
     black: () => FRAME_COLORS.black,
     metal: () => FRAME_COLORS.metal,
     brass: () => capSaturation(0.11, 0.5, 0.5).hex,
   }[hardwareMode]();
-  if (hardwareColor && Math.abs(lightness(hardwareColor) - lightness(frontColor)) < 0.2) {
-    hardwareMode = lightness(frontColor) < 0.5 ? 'brass' : 'black';
+  if (hardwareMode !== 'match' && hardwareColor && Math.abs(lightness(hardwareColor) - lightness(frontColor)) < 0.2) {
+    hardwareMode = lightness(frontColor) < 0.4 ? 'brass' : 'black';
     hardwareColor = hardwareMode === 'brass' ? capSaturation(0.11, 0.5, 0.62).hex : FRAME_COLORS.black;
   }
   return { topFinish, woodName: woodUsed ? wood.name : null, grain, bodyMode, frontMode, hardwareMode, topColor, bodyColor, hardwareColor };
