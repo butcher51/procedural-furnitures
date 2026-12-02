@@ -148,7 +148,7 @@ export function distanceOutsideHull(hull, point) {
   return outside;
 }
 
-export function stable(meshes, box, label) {
+export function stable(meshes, box, label, balance = null) {
   const contacts = [];
   const floor = box.min.y + FLOOR_CONTACT_BAND;
   for (const mesh of meshes) {
@@ -158,10 +158,14 @@ export function stable(meshes, box, label) {
   }
   const hull = convexHull(contacts);
   const centre = box.getCenter(new THREE.Vector3());
-  const outside = distanceOutsideHull(hull, [centre.x, centre.z]);
+  const hasBalance = Boolean(balance) && Number.isFinite(balance.x) && Number.isFinite(balance.z);
+  if (balance && !hasBalance) return [`stable (${label}): balance returned a non-finite point`];
+  const point = hasBalance ? [balance.x, balance.z] : [centre.x, centre.z];
+  const pointName = hasBalance ? 'balance point' : 'bbox centre';
+  const outside = distanceOutsideHull(hull, point);
   if (outside <= HULL_TOLERANCE) return [];
   if (hull.length < 3) return [`stable (${label}): floor contact hull is degenerate (${contacts.length} contact points)`];
-  return [`stable (${label}): bbox centre (${centre.x.toFixed(3)}, ${centre.z.toFixed(3)}) is ${mm(outside)} outside the floor contact hull`];
+  return [`stable (${label}): ${pointName} (${point[0].toFixed(3)}, ${point[1].toFixed(3)}) is ${mm(outside)} outside the floor contact hull`];
 }
 
 export const DECOR_TOLERANCE = 0.001;
@@ -228,7 +232,7 @@ export function checkInvariants({ definition, params, root, object }) {
     ...saneSize(mergedBox, maxSize, 'merged'),
     ...fitsCell(mergedBox, definition.cell, 'merged'),
     ...connected(partMeshes, 'parts'),
-    ...stable(mergedMeshes, mergedBox, 'merged'),
+    ...stable(mergedMeshes, mergedBox, 'merged', definition.balance ? definition.balance(params) : null),
   ];
   if (partBox.min.distanceTo(mergedBox.min) + partBox.max.distanceTo(mergedBox.max) > 1e-5) {
     failures.push('merge: merged bbox differs from the pre-merge parts bbox');
