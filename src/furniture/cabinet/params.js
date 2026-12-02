@@ -2,6 +2,7 @@ import { hsl, pickWood, pickLeather, STONE_TONES, FRAME_COLORS } from '../../cor
 import { paintColor, accentColor, capSaturation, harmoniousSecondary, shade, swatch } from '../../core/palette.js';
 import { rollStyle, rollCycle, weightedPickAt as pickU } from '../../core/rng.js';
 import { lerp } from '../../core/math.js';
+import { foldRoles, keyColor, keyKind, roleKey as key, usedRoleKeys } from '../../core/roles.js';
 import { CABINET_TEMPLATES, TEMPLATE_WEIGHTS } from './templates.js';
 
 export const STYLE_WEIGHTS = { midcentury: 0.3, shaker: 0.26, industrial: 0.2, modern: 0.24 };
@@ -235,25 +236,12 @@ function baseFinishWeights(style, baseKind) {
 
 const GRAIN_WEIGHTS = { wide: { fine: 0.25, plain: 0.55, bold: 0.2 }, normal: { fine: 0.45, plain: 0.45, bold: 0.1 }, small: { fine: 0.5, plain: 0.5, bold: 0 } };
 
-const rolesOf = (roles) => Object.values(roles).filter(Boolean);
-const keyKind = (key) => key.split(':')[0];
-const keyColor = (key) => key.split(':')[1];
-const key = (kind, hex) => `${kind}:${hex}`;
-
-function foldRoles(roles, flags) {
-  const distinct = () => new Set(rolesOf(roles)).size;
-  if (distinct() > 4 && roles.backer) roles.backer = null;
-  if (distinct() > 4 && roles.base) {
-    const woodBody = keyKind(roles.body) === 'wood';
-    roles.base = woodBody || !roles.hardware ? roles.body : roles.hardware;
-  }
-  if (distinct() > 4 && roles.insert) roles.insert = roles.front;
-  if (distinct() > 4) {
-    roles.top = roles.body;
-    flags.topFolded = true;
-  }
-  return roles;
-}
+const FOLD_ORDER = [
+  ['backer', null],
+  ['base', (roles) => (keyKind(roles.body) === 'wood' || !roles.hardware ? roles.body : roles.hardware)],
+  ['insert', 'front'],
+  ['top', 'body'],
+];
 
 function generateFinish(g, style, shape, base, fronts, hardware, palette) {
   const f = g.roll('finish', (r) => {
@@ -307,7 +295,7 @@ function generateFinish(g, style, shape, base, fronts, hardware, palette) {
   const shadowKey = fronts.hasFronts && (hardware.drawerHandle === 'groove' || hardware.drawerHandle === 'cutout') ? key('shadow', shade(frontSwatch, -0.2).hex) : null;
   const cane = capSaturation(0.11, 0.32, 0.7 + (f.uInsert - 0.5) * 0.08).hex;
   const insertKey = fronts.insertKind === 'cane' ? key('cane', cane) : fronts.insertKind === 'perforated' ? key('perf', FRAME_COLORS.metal) : null;
-  const roles = {
+  const rolled = {
     body: bodyKey,
     front: fronts.hasFronts ? frontKey : null,
     top: topKey,
@@ -316,12 +304,11 @@ function generateFinish(g, style, shape, base, fronts, hardware, palette) {
     insert: fronts.hasFronts ? insertKey : null,
     backer: shadowKey,
   };
-  const flags = { topFolded: false };
-  foldRoles(roles, flags);
-  if (flags.topFolded) topFinish = 'match';
+  const { roles, folded } = foldRoles(rolled, FOLD_ORDER);
+  if (folded.includes('top')) topFinish = 'match';
   const final = { ...roles, front: roles.front ?? roles.body };
   const colour = (role) => (roles[role] ? keyColor(roles[role]) : null);
-  const used = rolesOf(roles);
+  const used = usedRoleKeys(roles);
   const woodUsed = used.some((k) => keyKind(k) === 'wood');
   const stoneUsed = keyKind(roles.top) === 'stone';
   const wide = form === 'sideboard' || form === 'tv';

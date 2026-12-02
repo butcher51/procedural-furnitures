@@ -3,42 +3,14 @@ import { beam, puffy, strut } from '../../core/geometry.js';
 import { buildCaseBase } from '../../core/casework.js';
 import { buildCarcass, buildFronts } from '../../core/fronts.js';
 import { grainAlong } from '../../core/patterns.js';
-import { harmoniousSecondary, shade, swatch } from '../../core/palette.js';
+import { materialsFromRoles } from '../../core/roles.js';
 import { rowAnchors } from '../../core/supports.js';
 import { cabinetLayout, carcassSpec, endThickness } from './layout.js';
 
 const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
-function stoneMaterial(p, hex, m) {
-  if (p.stoneName === 'grey terrazzo') return m.pattern({ kind: 'terrazzo', colors: [hex], seed: p.seed }, { roughness: 0.4 });
-  const base = swatch(hex);
-  const dir = base.l > 0.5 ? -1 : 1;
-  return m.pattern({
-    kind: 'terrazzo', colors: [hex, shade(base, 0.05 * dir).hex, shade(base, 0.08 * dir).hex], size: 0.006, density: 0.22, seed: p.seed,
-  }, { roughness: 0.4 });
-}
-
-function makeMaterial(key, p, m) {
-  const [kind, hex] = key.split(':');
-  if (kind === 'wood') return m.wood(hex, { grain: p.grain, seed: p.seed });
-  if (kind === 'solid') return m.solid(hex, p.paintSheen);
-  if (kind === 'black') return m.frame(hex, 'black');
-  if (kind === 'metal' || kind === 'brass') return m.frame(hex, 'metal');
-  if (kind === 'white') return m.solid(hex, 0.45);
-  if (kind === 'leather') return m.solid(hex, 0.8);
-  if (kind === 'stone') return stoneMaterial(p, hex, m);
-  if (kind === 'cane') {
-    const holes = harmoniousSecondary(swatch(hex), 'dark').hex;
-    return m.pattern({ kind: 'dots', layout: 'offset', spacing: 0.022, size: 0.3, colors: [hex, holes], seed: p.seed }, { roughness: 0.85 });
-  }
-  if (kind === 'shadow') return m.solid(hex, 0.95);
-  const holes = shade(swatch(hex), -0.25).hex;
-  return m.pattern({ kind: 'dots', layout: 'grid', spacing: 0.01, size: 0.25, colors: [hex, holes], seed: p.seed }, { roughness: 0.4, metalness: 0.6 });
-}
-
 function createMats(p, m) {
-  const made = new Map();
-  for (const key of new Set(Object.values(p.roles).filter(Boolean))) made.set(key, makeMaterial(key, p, m));
+  const made = materialsFromRoles(p.roles, m, { grain: p.grain, seed: p.seed, paintSheen: p.paintSheen, stoneName: p.stoneName });
   const role = (name) => made.get(p.roles[name]) ?? made.get(p.roles.body);
   return { top: role('top'), body: role('body'), front: role('front'), hardware: role('hardware'), base: role('base'), insert: role('insert'), backer: made.get(p.roles.backer) };
 }
