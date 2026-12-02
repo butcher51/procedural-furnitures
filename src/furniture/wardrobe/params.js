@@ -392,6 +392,7 @@ const MIN_FRONT_GAP = 0.1;
 const DARK_WOOD = 0.46;
 const BARN_LIFT = 0.26;
 const DARK_PAINT = 0.35;
+const DARK_FRONT = 0.45;
 const FRONT_LIFT = 0.07;
 const GRAIN_WEIGHTS = { fine: 0.3, plain: 0.7 };
 
@@ -427,6 +428,7 @@ function chooseHardware(first, keys, frontKey) {
   const contrast = (name) => Math.abs(lightnessOf(keys[name]) - frontL);
   if (contrast(first) >= MIN_HARDWARE_CONTRAST) return first;
   const options = [...CONTRAST_SWAP[first], ...Object.keys(keys)].filter((name) => keys[name]);
+  if (frontL < DARK_FRONT) options.sort((x, y) => (x === 'metal') - (y === 'metal'));
   const fit = options.find((name) => contrast(name) >= MIN_HARDWARE_CONTRAST);
   return fit ?? options.reduce((best, name) => (contrast(name) > contrast(best) ? name : best), options[0]);
 }
@@ -530,7 +532,7 @@ function generateFinish(g, ctx) {
     let first = picked;
     if (handle === 'lip') first = look === 'flush' ? 'metal' : keyKind(frontKey) === 'wood' ? 'wood' : 'brass';
     if (handle === 'tab') first = 'leather';
-    if (first === 'metal' && lightnessOf(frontKey) < DARK_PAINT) first = 'brass';
+    if (first === 'metal' && lightnessOf(frontKey) < DARK_FRONT) first = 'brass';
     hardwareFinish = chooseHardware(first, keys, frontKey);
   } else if (fronts.hasFronts && hardware.drawerHandle !== 'none') hardwareFinish = 'front';
   const hardwareKey = hardwareKinds ? keys[hardwareFinish] : null;
