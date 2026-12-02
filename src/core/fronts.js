@@ -615,6 +615,25 @@ function placeSlots(front, hw) {
   return [{ kind, x: edge - opening * inset, y, z, axis: ROUND_KINDS.has(kind) ? 'x' : 'y', length, size }];
 }
 
+export function handleFromParams(p) {
+  return {
+    kind: p.drawerHandle,
+    doorKind: p.doorHandle,
+    knobDiameter: p.knobDiameter || undefined,
+    barScale: p.barScale || undefined,
+    barProfile: p.barProfile,
+    projection: p.projection || undefined,
+    cupWidth: p.cupWidth || undefined,
+    cutoutWidth: p.cutoutWidth || undefined,
+    cutoutHeight: p.cutoutHeight || undefined,
+    lipFraction: p.lipFraction || undefined,
+    tabLength: p.tabLength || undefined,
+    vPos: p.vPos,
+    doorInset: p.doorInset || undefined,
+    doorDrop: p.doorDrop || undefined,
+  };
+}
+
 export const HANDLE_BUDGET = 2200;
 
 export function planHandles(layout, handle, surfaceOf = null) {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createRng } from '../../src/core/rng.js';
-import { buildCarcass, buildFronts, carcassField, FRONT_DEFAULTS, frontPanel, handleContact, handleSlots, PANEL_SETBACK, panelFrameWidth, planHandles, solveFronts } from '../../src/core/fronts.js';
+import { buildCarcass, buildFronts, carcassField, FRONT_DEFAULTS, frontPanel, handleContact, handleFromParams, handleSlots, PANEL_SETBACK, panelFrameWidth, planHandles, solveFronts } from '../../src/core/fronts.js';
 import { buildHandle, handleTris, HANDLE_DEFAULTS, HANDLE_KINDS, normalizeHandle } from '../../src/core/handles.js';
 import { CABINET_STYLES, CABINET_TEMPLATES, cabinetCase, DESK_PLANS } from '../helpers/front-plans.js';
 
@@ -445,4 +445,17 @@ test('handleSlots: slab fronts keep the face plane, framed fronts recess handles
   const c = handleContact({ kind: 'bar', x: 0, y: 0.5, axis: 'y', length: 0.128, size: 0.012 }, {});
   assert.ok(near(c.y1 - c.y0, 0.128 - 0.0024) && near(c.x1 - c.x0, 0.0096));
   assert.ok(near(panelFrameWidth(door, 0.2), 0.1) && near(panelFrameWidth(door, 0.001), 0.01));
+});
+
+test('handleFromParams maps W9 params to hw, zero sizes falling back to the handle defaults', () => {
+  const hw = handleFromParams({
+    drawerHandle: 'bar', doorHandle: 'knob', knobDiameter: 0, barScale: 1.2, barProfile: 'square', projection: 0, cupWidth: 0,
+    cutoutWidth: 0, cutoutHeight: 0, lipFraction: 0, tabLength: 0, vPos: 'top', doorInset: 0.05, doorDrop: 0, extra: 1,
+  });
+  assert.deepStrictEqual(Object.keys(hw).filter((k) => hw[k] !== undefined).sort(), ['barProfile', 'barScale', 'doorInset', 'doorKind', 'kind', 'vPos']);
+  assert.deepStrictEqual([hw.kind, hw.doorKind, hw.barScale, hw.doorInset, hw.vPos], ['bar', 'knob', 1.2, 0.05, 'top']);
+  assert.equal('extra' in hw, false);
+  const normal = normalizeHandle(hw);
+  assert.equal(normal.knobDiameter, HANDLE_DEFAULTS.knobDiameter);
+  assert.equal(normal.doorDrop, HANDLE_DEFAULTS.doorDrop);
 });
