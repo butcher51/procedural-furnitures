@@ -146,7 +146,8 @@ function legInsets(p) {
 function buildCushionRows(p, L, mats, parts, seatLo, seatHi, chaiseRange) {
   const segments = p.cushionSegments;
   const seatDepth = L.zFront - L.seatStart;
-  for (const { center, size } of splitSpan(seatLo, seatHi, p.seatCushionCount, p.cushionGap)) {
+  const armInset = p.armStyle === 'none' ? 0 : 0.006;
+  for (const { center, size } of splitSpan(seatLo + armInset, seatHi - (L.sectional ? 0 : armInset), p.seatCushionCount, p.cushionGap)) {
     parts.push(place(puffy(size, p.seatThickness, seatDepth, p.cushionPuff, mats.surface, segments), center, L.cushionBottom + p.seatThickness / 2, L.zFront - seatDepth / 2, 'seatCushion'));
   }
   if (chaiseRange) {
@@ -297,7 +298,7 @@ function buildChaise(p, mats) {
   if (p.pillowCount > 0) {
     const size = p.pillowSize;
     const ap = rad(p.pillowAngle);
-    const yaw = rad(38);
+    const yaw = rad(40);
     const outer = new THREE.Group();
     outer.position.set(sh * (W / 2 - p.headLength) - sh * (0.004 + (size / 2) * Math.sin(yaw)), 0, 0);
     outer.rotation.y = sh * yaw;
