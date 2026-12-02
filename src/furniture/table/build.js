@@ -5,7 +5,7 @@ import {
   extrudeUp, normalizeUVs, puffy, roundedDiscGeometry, superellipseShape,
 } from '../../core/geometry.js';
 import {
-  buildApron, buildLegs, buildPedestal, buildStretchers, buildTrestle, legLines, pointOnLeg, turnedPost,
+  buildApron, buildLegs, buildPedestal, buildStretchers, buildTrestle, legLines, pointOnLeg, rowAnchors, turnedPost,
 } from '../../core/supports.js';
 
 function slabGeometry(shape, thickness, edge, length, depth, exponent, sides) {
@@ -45,7 +45,7 @@ function buildShelf(p, mats, lines) {
     sx = maxX / Math.cos(Math.PI / 6) ** (2 / e) + pad;
     sz = maxZ + pad;
   } else {
-    e = p.topExponent;
+    e = Math.max(p.topExponent, 4);
     const k = Math.SQRT1_2 ** (2 / e);
     sx = maxX / k + pad;
     sz = maxZ / k + pad;
@@ -61,6 +61,13 @@ function buildLegged(p, mats) {
   const parts = [];
   const legParams = { legCount: p.legCount, legThickness: p.legThickness, legSides: p.legSides, legTaper: p.legTaper, legSplay: p.legSplay };
   const fp = { width: p.topLength - 2 * p.overhang, depth: p.topDepth - 2 * p.overhang, top: p.legHeight, exponent: p.topExponent };
+  if (p.style === 'dining' && p.hasApron && (p.topShape === 'oval' || p.topShape === 'squircle') && p.legCount === 4) {
+    const halfX = fp.width / 2 - p.legThickness / 2;
+    const halfZ = fp.depth / 2 - p.legThickness / 2;
+    const x = 0.55 * halfX;
+    const z = halfZ * (1 - 0.55 ** p.topExponent) ** (1 / p.topExponent);
+    fp.anchors = rowAnchors(2 * halfX, 2 * z, 2, halfX - x, 0);
+  }
   const lines = legLines(legParams, fp);
   if (p.legProfile === 'turned') {
     const block = Math.min(Math.max(p.apronHeight, 0.07), p.legHeight * 0.4);

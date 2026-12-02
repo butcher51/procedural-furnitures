@@ -221,9 +221,11 @@ function drumShape(r) {
   const seatHeight = r.range(0.38, 0.46);
   const seatWidth = r.range(0.36, 0.5);
   const puff = r.range(0.02, 0.05);
-  const hasCushion = r.chance(0.6);
-  const cushionThickness = hasCushion ? r.range(0.05, 0.09) : 0;
+  const wantsCushion = r.chance(0.6);
+  const rolledCushionThickness = r.range(0.05, 0.09);
   const drumProfile = weightedPick(r, [['straight', 0.45], ['spool', 0.3], ['barrel', 0.25]]);
+  const hasCushion = wantsCushion || drumProfile === 'straight';
+  const cushionThickness = hasCushion ? rolledCushionThickness : 0;
   const drumWaist = drumProfile === 'spool' ? r.range(0.65, 0.85) : drumProfile === 'barrel' ? r.range(0.8, 0.92) : 1;
   const drumBase = weightedPick(r, [['floor', 0.45], ['plinth', 0.3], ['feet', 0.25]]);
   const plinthHeight = drumBase === 'plinth' ? r.range(0.03, 0.06) : 0;
@@ -233,7 +235,7 @@ function drumShape(r) {
   };
   if (drumBase !== 'feet') return shape;
   const count = r.pick([3, 4]);
-  return { ...shape, ...legSet(r, { count, thickness: [0.055, 0.075], sides: [6, 8], taper: [0.8, 1], splay: [0, 0.01], height: r.range(0.1, 0.15) }) };
+  return { ...shape, ...legSet(r, { count, thickness: [0.055, 0.075], sides: [6, 8], taper: [0.8, 1], splay: [0, 0.01], height: r.range(0.1, 0.15) + (drumProfile === 'spool' ? 0.03 : 0) }) };
 }
 
 function slabShape(r) {
@@ -258,7 +260,7 @@ function slabShape(r) {
 const SHAPES = { bar: barShape, counter: counterShape, diner: dinerShape, milking: milkingShape, drum: drumShape, slab: slabShape };
 
 const FOOTREST_KINDS = {
-  bar: [['ring', 0.85], ['none', 0.15]],
+  bar: [['ring', 1]],
   counter: [['perimeter', 0.5], ['h', 0.25], ['ring', 0.15], ['none', 0.1]],
   diner: [['pedestalRing', 0.85], ['none', 0.15]],
   slab: [['stretcher', 0.7], ['none', 0.3]],
@@ -314,6 +316,11 @@ function footrestFor(r, style, s) {
 
 const WOOD_CHANCE = { bar: 0.5, counter: 0.6, diner: 0, milking: 0.95, drum: 0.5, slab: 0.85 };
 
+function bodyColorFor(cushion) {
+  const yellowGreen = cushion.h > 0.12 && cushion.h < 0.3;
+  return yellowGreen ? shade(cushion, cushion.l > 0.5 ? -0.28 : 0.2, 0.2).hex : shade(cushion, -0.1, 0.85).hex;
+}
+
 export function generateStoolParams(g) {
   const style = rollStyle(g, STYLES);
 
@@ -330,7 +337,7 @@ export function generateStoolParams(g) {
     return {
       cushionColor: cushion.hex,
       cushionSecondary: harmoniousSecondary(cushion, mode).hex,
-      bodyColor: shade(cushion, -0.1, 0.85).hex,
+      bodyColor: bodyColorFor(cushion),
       accentColor: accent.hex,
     };
   });
@@ -350,7 +357,7 @@ export function generateStoolParams(g) {
     const frameColor = {
       wood: hsl(wood.h, wood.s, wood.l),
       black: capSaturation(0.67, 0.05, 0.17 + tint * 0.03).hex,
-      white: capSaturation(0.12, 0.1, 0.93 + tint * 0.02).hex,
+      white: capSaturation(0.12, 0.1, 0.8 + tint * 0.02).hex,
       metal: capSaturation(0.6, 0.06, 0.66 + tint * 0.05).hex,
       match: palette.accentColor,
     }[frameMode];
