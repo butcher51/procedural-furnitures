@@ -471,8 +471,8 @@ function fitKnob(hw, h) {
   return Math.max(0.018, Math.min(hw.knobDiameter, 0.6 * h));
 }
 
-function fitBar(length, room) {
-  let fit = Math.min(0.32, Math.max(0.096, length));
+function fitBar(length, room, max) {
+  let fit = Math.min(max, Math.max(0.096, length));
   fit = snap32(fit);
   while (fit > room + 1e-9 && fit > 0.064 + 1e-9) fit = Math.max(0.064, snap32(fit - 0.032));
   return Math.min(fit, Math.max(0.02, room));
@@ -543,6 +543,13 @@ export function handleSlots(front, handle, surface = null) {
   return placeSlots(front, hw).map((slot) => seatHandle(slot, front, hw, surface));
 }
 
+function doorHandleTop(front, hw, short, halfLength) {
+  const below = hw.doorY === null || front.y1 < hw.doorY;
+  if (below) return short ? (front.y0 + front.y1) / 2 + halfLength : front.y1 - hw.doorDrop;
+  if (front.y0 > hw.doorY) return front.y0 + hw.doorDrop + 2 * halfLength;
+  return hw.doorY + halfLength;
+}
+
 function placeSlots(front, hw) {
   const isDoor = front.kind === 'door';
   let kind = isDoor ? hw.doorKind ?? DOOR_KIND[hw.kind] ?? hw.kind : hw.kind;
@@ -570,7 +577,7 @@ function placeSlots(front, hw) {
     if (kind === 'bar') {
       const pair = w > 0.96;
       const room = pair ? w / 2 - 0.02 : w - 2 * INSIDE;
-      const length = fitBar(hw.barLength ?? hw.barScale * (w / 3), room);
+      const length = fitBar(hw.barLength ?? hw.barScale * (w / 3), room, hw.barMax);
       const y = drawerSlotY(front, hw, hw.barDiameter);
       const xs = pair ? [xc - w / 4, xc + w / 4] : [xc];
       return xs.map((x) => ({ kind, x, y, z, axis: 'x', length, size: hw.barDiameter }));
@@ -594,23 +601,23 @@ function placeSlots(front, hw) {
   const short = h < 0.3;
   if (kind === 'lip') {
     const length = Math.max(0.06, Math.min(h - 2 * INSIDE, Math.max(0.12, Math.min(0.4, 0.4 * h))));
-    const top = short ? yc + length / 2 : front.y1 - hw.doorDrop;
-    const y = Math.max(front.y0 + INSIDE + length / 2, top - length / 2);
+    const centre = doorHandleTop(front, hw, short, length / 2) - length / 2;
+    const y = Math.max(front.y0 + INSIDE + length / 2, Math.min(front.y1 - INSIDE - length / 2, centre));
     return [{ kind, x: edge - opening * hw.lipHeight / 2, y, z, axis: 'y', length, size: hw.lipHeight }];
   }
   if (kind === 'bar' || kind === 'cutout') {
     const room = h - 2 * INSIDE;
-    const width = kind === 'cutout' ? Math.min(hw.cutoutWidth, 0.6 * h) : fitBar(hw.barLength ?? hw.barScale * (h / 3), Math.min(room, 0.6 * h));
+    const width = kind === 'cutout' ? Math.min(hw.cutoutWidth, 0.6 * h) : fitBar(hw.barLength ?? hw.barScale * (h / 3), Math.min(room, 0.6 * h), hw.barMax);
     const size = kind === 'cutout' ? Math.min(hw.cutoutHeight, 0.4 * w) : hw.barDiameter;
     const inset = Math.max(hw.doorInset, size / 2 + INSIDE);
-    const top = short ? yc + width / 2 : front.y1 - hw.doorDrop;
-    const y = Math.max(front.y0 + INSIDE + width / 2, Math.min(front.y1 - INSIDE - width / 2, top - width / 2));
+    const centre = doorHandleTop(front, hw, short, width / 2) - width / 2;
+    const y = Math.max(front.y0 + INSIDE + width / 2, Math.min(front.y1 - INSIDE - width / 2, centre));
     return [{ kind, x: edge - opening * inset, y, z, axis: 'y', length: width, size }];
   }
   let [length, size] = footprint(kind, hw);
   if (kind === 'knob') length = size = fitKnob(hw, Math.min(h, w));
   const inset = Math.max(hw.doorInset, length / 2 + INSIDE);
-  const yTarget = short ? yc : front.y1 - hw.doorDrop;
+  const yTarget = doorHandleTop(front, hw, short, 0);
   const y = Math.max(front.y0 + INSIDE + size / 2, Math.min(front.y1 - INSIDE - size / 2, yTarget));
   return [{ kind, x: edge - opening * inset, y, z, axis: ROUND_KINDS.has(kind) ? 'x' : 'y', length, size }];
 }

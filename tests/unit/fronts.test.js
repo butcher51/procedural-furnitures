@@ -459,3 +459,54 @@ test('handleFromParams maps W9 params to hw, zero sizes falling back to the hand
   assert.equal(normal.knobDiameter, HANDLE_DEFAULTS.knobDiameter);
   assert.equal(normal.doorDrop, HANDLE_DEFAULTS.doorDrop);
 });
+
+test('hw.doorY / hw.barMax: defaults and a doorY above every front reproduce today over every cabinet template', () => {
+  assert.deepStrictEqual([HANDLE_DEFAULTS.doorY, HANDLE_DEFAULTS.barMax], [null, 0.32]);
+  const kinds = ['knob', 'bar', 'cup', 'ring', 'tab', 'lip', 'cutout', 'groove'];
+  for (const id of Object.keys(CABINET_TEMPLATES)) {
+    for (const style of Object.keys(CABINET_STYLES)) {
+      const r = createRng(`doorY/${id}/${style}`);
+      for (let i = 0; i < 20; i++) {
+        const { plan, field, opts } = cabinetCase(id, style, r);
+        const layout = solveFronts(plan, field, opts);
+        const hw = { kind: kinds[i % kinds.length], doorKind: kinds[(i * 3) % kinds.length], barScale: 1 + (i % 3) * 0.5 };
+        const today = planHandles(layout, hw);
+        assert.deepStrictEqual(planHandles(layout, { ...hw, doorY: null, barMax: 0.32 }), today, `${id}/${style}/${i}`);
+        assert.deepStrictEqual(planHandles(layout, { ...hw, doorY: field.y1 + 0.01 }), today, `${id}/${style}/${i}: doorY above`);
+      }
+    }
+  }
+});
+
+test('hw.doorY: doors below keep the top rule, spanning doors centre on doorY, doors above put the handle at y0 + doorDrop', () => {
+  const hw = { kind: 'knob', doorDrop: 0.08, doorY: 1.05 };
+  const below = handleSlots(front('door', -0.3, 0, 0.1, 0.8), hw)[0];
+  assert.ok(near(below.y, 0.8 - 0.08));
+  const tall = handleSlots(front('door', -0.3, 0, 0.1, 2.0), hw)[0];
+  assert.ok(near(tall.y, 1.05));
+  const above = handleSlots(front('door', -0.3, 0, 1.6, 2.1), hw)[0];
+  assert.ok(near(above.y, 1.6 + 0.08));
+  const edge = handleSlots(front('door', -0.3, 0, 0.1, 1.06), hw)[0];
+  assert.ok(edge.y <= 1.06 - 0.008 - edge.size / 2 + 1e-9, 'clamped inside the door');
+  const bar = { kind: 'bar', barScale: 2, doorDrop: 0.08, doorY: 1.05 };
+  const tallBar = handleSlots(front('door', -0.3, 0, 0.1, 2.0), bar)[0];
+  assert.deepStrictEqual([tallBar.axis, tallBar.length], ['y', 0.32]);
+  assert.ok(near(tallBar.y, 1.05));
+  const aboveBar = handleSlots(front('door', -0.3, 0, 1.6, 2.1), bar)[0];
+  assert.ok(near(aboveBar.y - aboveBar.length / 2, 1.6 + 0.08), 'bar bottom end at y0 + doorDrop');
+  const aboveLip = handleSlots(front('door', -0.3, 0, 1.6, 2.1), { ...bar, kind: 'lip' })[0];
+  assert.ok(near(aboveLip.y - aboveLip.length / 2, 1.6 + 0.08));
+  const shortAbove = handleSlots(front('door', -0.3, 0, 1.7, 1.95), hw)[0];
+  assert.ok(near(shortAbove.y, 1.7 + 0.08));
+});
+
+test('hw.barMax: long bar pulls on tall doors, still fitted to the door and snapped to 32 mm', () => {
+  const long = handleSlots(front('door', -0.3, 0, 0.1, 2.0), { kind: 'bar', barScale: 1, barMax: 0.64, doorY: 1.05 })[0];
+  assert.ok(near(long.length, 0.64));
+  assert.ok(near(long.y, 1.05));
+  const capped = handleSlots(front('door', -0.3, 0, 0.1, 0.9), { kind: 'bar', barScale: 2, barMax: 0.64 })[0];
+  assert.ok(capped.length <= 0.6 * 0.8 + 1e-9 && near((capped.length / 0.032) % 1, 0, 1e-6));
+  const drawer = { kind: 'bar', barScale: 3 };
+  assert.ok(near(handleSlots(front('drawer', -0.45, 0.45, 0.5, 0.7), { ...drawer, barMax: 0.64 })[0].length, 0.64));
+  assert.ok(near(handleSlots(front('drawer', -0.45, 0.45, 0.5, 0.7), drawer)[0].length, 0.32));
+});
