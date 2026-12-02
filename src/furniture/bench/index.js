@@ -95,7 +95,10 @@ export default {
 
   build(p, kit) {
     const m = kit.materials;
-    const wood = () => m.wood(p.woodSwatch, { grain: p.grain, seed: p.seed });
+    const slatted = p.style === 'park' || p.style === 'garden' || p.style === 'platform';
+    const plank = p.style === 'plank';
+    const grain = plank && p.grain === 'bold' ? 'plain' : p.grain;
+    const wood = () => m.wood(p.woodSwatch, { grain, seed: p.seed, scale: slatted ? 2.2 : plank ? 0.6 : 1 });
     let surface;
     if (p.seatMaterial === 'wood') surface = wood();
     else if (p.seatMaterial === 'fabric') {

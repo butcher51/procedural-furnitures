@@ -30,14 +30,15 @@ export function shapeParams(r, style) {
   const armWidth = armStyle === 'none' ? 0 : lerp(armWidthRange, t[4]);
   const rollRadius = armStyle === 'roll' ? lerp([0.07, 0.11], t[5]) : 0;
   const armOuter = armStyle === 'roll' ? Math.max(armWidth, 2 * rollRadius) : armWidth;
-  const armRise = armStyle === 'none' ? 0 : lerp(c.rise, t[6]);
+  const lowSlope = style === 'loveseat' && armStyle === 'slope';
+  const armRise = armStyle === 'none' ? 0 : Math.min(lerp(c.rise, t[6]), lowSlope ? 0.2 : Infinity);
   const headHeight = chaise ? Math.max(lerp([0.65, 0.85], t[13]), seatHeight + 0.25) : 0;
   const headLength = chaise ? lerp([0.18, 0.3], t[14]) : 0;
   if (style === 'loveseat') width = Math.max(width, 1.05 + 2 * armOuter);
   const innerSpan = chaise ? width - headLength : width - 2 * armOuter;
   let backTop = lerp(c.backTop, t[7]);
   if (chaise) backTop = Math.min(backTop, headHeight - 0.05);
-  backTop = Math.max(backTop, seatHeight + armRise + 0.08);
+  backTop = Math.max(backTop, seatHeight + armRise + (lowSlope ? 0.17 : 0.08));
   const returnLength = sectional ? Math.max(lerp([1.5, 1.9], t[10]), depth + 0.5) : 0;
   const returnWidth = sectional ? Math.min(lerp([0.75, 0.95], t[11]), innerSpan - 1.0) : 0;
   let headIncline = 0;
@@ -122,16 +123,22 @@ export function cushionParams(r, style, s) {
     pillowCount,
   };
   const usable = usableSeatDepth({ ...s, ...base });
+  const pillowThickness = lerp([0.1, 0.15], t[11]);
+  const pillowAngle = lerp([10, 22], t[13]);
+  const pa = rad(pillowAngle);
+  const backClearance = (s.backTop - s.seatHeight - 0.05 - pillowThickness * Math.sin(pa)) / Math.cos(pa);
   const pillowSize = chaise
     ? Math.max(0.2, Math.min(lerp([0.34, 0.48], t[10]), s.depth - 0.15, headRoom))
-    : Math.max(0.2, Math.min(lerp([0.34, 0.48], t[10]), usable - 0.05, seatSpan / 3));
+    : Math.max(0.2, Math.min(lerp([0.34, 0.48], t[10]), usable - 0.05, seatSpan / 3, backClearance));
   const totalCushions = seatCushionCount + backCount + (sectional ? 1 : 0);
+  const armEnd = s.returnSide === 'left' ? 'right' : 'left';
   return {
     ...base,
+    pillowCount: sectional ? Math.min(pillowCount, 1) : pillowCount,
     pillowSize,
-    pillowThickness: lerp([0.1, 0.15], t[11]),
-    pillowSide: t[12] < 0.5 ? 'left' : 'right',
-    pillowAngle: lerp([10, 22], t[13]),
+    pillowThickness,
+    pillowSide: sectional ? armEnd : t[12] < 0.5 ? 'left' : 'right',
+    pillowAngle,
     cushionSegments: totalCushions <= 4 ? 3 : 2,
   };
 }
