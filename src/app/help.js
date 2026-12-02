@@ -11,6 +11,7 @@ const ROWS = [
   ['Home', 'Reset camera'],
   ['F', 'Fullscreen'],
   ['P', 'Screenshot PNG'],
+  ['T', 'Evening theme on / off'],
   ['/', 'Focus seed'],
   ['W A S D', 'Walk mode: move (Space jumps, Shift runs, C crouches)'],
   ['?', 'This card'],

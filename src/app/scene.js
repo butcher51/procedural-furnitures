@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { THEMES, scaleGlow, soloDirection } from './lighting.js';
 
 const EASE_MS = 300;
 const WALK_FOV = 70;
@@ -25,12 +26,17 @@ export function createStage(viewport) {
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.autoRotateSpeed = 2.5;
 
-  scene.add(new THREE.HemisphereLight('#ffffff', '#d9d2c5', 1.4));
+  const hemisphere = new THREE.HemisphereLight('#ffffff', '#d9d2c5', 1.4);
+  scene.add(hemisphere);
   const sun = new THREE.DirectionalLight('#ffffff', 2.2);
   sun.castShadow = true;
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.normalBias = 0.02;
   scene.add(sun);
+
+  const lamp = new THREE.PointLight('#ffffff', 0, 4, 2);
+  lamp.castShadow = false;
+  scene.add(lamp);
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -41,6 +47,9 @@ export function createStage(viewport) {
   scene.add(ground);
 
   let floorGrid = null;
+  let gridSpec = null;
+  let themeId = 'day';
+  let lightRequest = null;
   let dirty = true;
   let shadowDirty = true;
   let tween = null;
@@ -67,6 +76,53 @@ export function createStage(viewport) {
     if (shadow) shadowDirty = true;
   };
 
+  function buildFloorGrid() {
+    if (floorGrid) {
+      scene.remove(floorGrid);
+      floorGrid.geometry.dispose();
+      floorGrid.material.dispose();
+    }
+    if (!gridSpec) return;
+    const [major, minor] = THEMES[themeId].gridLines;
+    floorGrid = new THREE.GridHelper(gridSpec.size, gridSpec.divisions, major, minor);
+    floorGrid.scale.z = gridSpec.depth / gridSpec.size;
+    floorGrid.position.y = 0.001;
+    floorGrid.visible = gridSpec.visible;
+    scene.add(floorGrid);
+  }
+
+  function applyLamp() {
+    if (!lightRequest) {
+      lamp.intensity = 0;
+      return;
+    }
+    lamp.position.set(lightRequest.x, lightRequest.y, lightRequest.z);
+    lamp.color.set(lightRequest.color);
+    lamp.distance = lightRequest.distance;
+    lamp.intensity = lightRequest.intensity;
+  }
+
+  function setTheme(id) {
+    themeId = id;
+    const theme = THEMES[id];
+    scene.background.set(cssColor('--bg', '#f5f3ef'));
+    ground.material.color.set(cssColor('--ground', '#ece8e1'));
+    hemisphere.color.set(theme.hemisphere.sky);
+    hemisphere.groundColor.set(theme.hemisphere.ground);
+    hemisphere.intensity = theme.hemisphere.intensity;
+    sun.color.set(theme.sun.color);
+    sun.intensity = theme.sun.intensity;
+    buildFloorGrid();
+    scaleGlow(scene, theme.glow);
+    invalidate();
+  }
+
+  function setLight(request) {
+    lightRequest = request;
+    applyLamp();
+    invalidate();
+  }
+
   function layout({ sideX, sideZ, floorX, floorZ, divisions, scale, single, fit = 1 }) {
     const extentX = Math.max(sideX, 0) / 2 + 1;
     const extentZ = Math.max(sideZ, 0) / 2 + 1;
@@ -86,16 +142,8 @@ export function createStage(viewport) {
     walkArea.halfZ = groundSize / 2 - 0.5;
     walkArea.spawnZ = single ? 2.4 * scale : Math.max(sideZ, 0) / 2 + 3;
 
-    if (floorGrid) {
-      scene.remove(floorGrid);
-      floorGrid.geometry.dispose();
-      floorGrid.material.dispose();
-    }
-    floorGrid = new THREE.GridHelper(floorX ?? sideX + 1, divisions, '#d8d1c5', '#e2ddd4');
-    floorGrid.scale.z = (floorZ ?? sideZ + 1) / (floorX ?? sideX + 1);
-    floorGrid.position.y = 0.001;
-    floorGrid.visible = !single;
-    scene.add(floorGrid);
+    gridSpec = { size: floorX ?? sideX + 1, depth: floorZ ?? sideZ + 1, divisions, visible: !single };
+    buildFloorGrid();
 
     if (single) {
       overview.position.set(1.45, 1.1, 1.95).multiplyScalar(scale);
@@ -118,7 +166,7 @@ export function createStage(viewport) {
     invalidate({ shadow: true });
   }
 
-  function frameObject(object, { margin = 1.12 } = {}) {
+  function frameObject(object, { margin = 1.12, elevation } = {}) {
     const scale = object.scale.clone();
     object.scale.setScalar(1);
     object.updateMatrixWorld(true);
@@ -130,7 +178,7 @@ export function createStage(viewport) {
     const vFov = THREE.MathUtils.degToRad(camera.fov) / 2;
     const hFov = Math.atan(Math.tan(vFov) * Math.min(camera.aspect, 1));
     const distance = (sphere.radius * margin) / Math.sin(Math.min(vFov, hFov));
-    const direction = new THREE.Vector3(1.45, 1.1, 1.95).normalize();
+    const direction = new THREE.Vector3(...soloDirection(elevation)).normalize();
     overview.target.copy(sphere.center);
     overview.position.copy(sphere.center).addScaledVector(direction, distance);
     controls.maxDistance = Math.max(controls.maxDistance, distance * 3);
@@ -267,6 +315,14 @@ export function createStage(viewport) {
     enterWalk,
     exitWalk,
     walkArea,
+    setTheme,
+    setLight,
+    decorate(object) {
+      scaleGlow(object, THEMES[themeId].glow);
+    },
+    get theme() {
+      return themeId;
+    },
     setAnimateMoves(value) {
       animateMoves = value;
     },

@@ -35,7 +35,7 @@ function measure(object) {
   return { w: box.max.x - box.min.x, d: box.max.z - box.min.z, cx: (box.max.x + box.min.x) / 2, cz: (box.max.z + box.min.z) / 2 };
 }
 
-export function createShowroom({ scene, kit, onProgress }) {
+export function createShowroom({ scene, kit, onProgress, decorate }) {
   let items = [];
   let generation = 0;
   let animate = true;
@@ -94,6 +94,7 @@ export function createShowroom({ scene, kit, onProgress }) {
   function makeItem(definition, sceneSeed, number, rolls) {
     const params = generateItem(definition, sceneSeed, number, rolls);
     const object = buildItem(definition, params, kit);
+    decorate?.(object);
     return { params, object };
   }
 

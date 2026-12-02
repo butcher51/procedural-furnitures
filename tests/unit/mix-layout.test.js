@@ -90,7 +90,7 @@ test('vertical neighbour moves between rows by nearest x', () => {
 });
 
 test('url round-trips type=all with rerolls', () => {
-  const state = { type: 'all', seed: 'mix', item: 12, single: false, animate: true, rerolls: decodeRerolls('12.palette2~40.shape1') };
+  const state = { type: 'all', seed: 'mix', item: 12, single: false, animate: true, theme: 'day', rerolls: decodeRerolls('12.palette2~40.shape1') };
   const search = writeState(state);
   assert.match(search, /type=all/);
   assert.deepEqual(readState(search), state);
