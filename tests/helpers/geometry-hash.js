@@ -6,6 +6,7 @@ import { disposeObject } from '../../src/core/merge.js';
 import * as registry from '../../src/furniture/registry.js';
 
 export const WAVE1_TYPES = ['chair', 'stool', 'table', 'bench', 'sofa'];
+export const WAVE2_TYPES = ['shelf', 'cabinet', 'desk', 'bed'];
 export const HASH_SCENE_SEED = 'w6';
 export const HASH_COUNT = 200;
 const HASHED_ATTRIBUTES = ['position', 'normal', 'uv', 'grain', 'color'];
@@ -62,7 +63,7 @@ function hashItem(definition, kit, number, rerolls) {
   return digest;
 }
 
-export function wave1Hashes({ types = WAVE1_TYPES, count = HASH_COUNT } = {}) {
+export function typeHashes(types, count = HASH_COUNT) {
   const kit = createKit();
   const result = {};
   for (const type of types) {
@@ -77,3 +78,6 @@ export function wave1Hashes({ types = WAVE1_TYPES, count = HASH_COUNT } = {}) {
   }
   return result;
 }
+
+export const wave1Hashes = ({ types = WAVE1_TYPES, count } = {}) => typeHashes(types, count);
+export const wave2Hashes = ({ types = WAVE2_TYPES, count } = {}) => typeHashes(types, count);
