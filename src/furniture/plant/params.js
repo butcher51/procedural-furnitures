@@ -92,7 +92,8 @@ function generateShape(g, style, kind) {
     const aspectRange = body === 'bowl' && kind === 'footed' ? ASPECT.footed : ASPECT[kind];
     let potHeight = clamp(potD * lerp(aspectRange, u.aspect), 0.08, 0.7);
     if (style === 'cactus' && form !== 'column') potHeight = Math.min(potHeight, Math.max(0.08, 0.8 * (form === 'cluster' ? 0.8 : 0.7) * height));
-    if (style === 'palm') potHeight = Math.min(0.7, Math.max(potHeight, 0.18 * height));
+    const tallForBowl = style === 'palm' || style === 'monstera' || (style === 'fiddle' && form === 'standard');
+    if (tallForBowl) potHeight = Math.min(0.7, Math.max(potHeight, 0.18 * height));
     const taper = lerp(TAPER[kind], u.taper);
     const bellyAt = body === 'belly' ? lerp([0.45, 0.6], u.belly) : body === 'bowl' ? lerp([0.7, 0.85], u.belly) : 1;
     const neck = body === 'belly' ? lerp([0.7, 0.85], u.neck) : body === 'bowl' ? lerp([0.92, 1], u.neck) : 1;
