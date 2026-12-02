@@ -9,11 +9,11 @@ export const THEMES = {
     gridLines: ['#d8d1c5', '#e2ddd4'],
   },
   evening: {
-    hemisphere: { sky: '#c9d0e6', ground: '#8a7863', intensity: 1.05 },
+    hemisphere: { sky: '#c9d0e6', ground: '#77726c', intensity: 1.05 },
     sun: { color: '#ffd9ae', intensity: 1.1 },
     glow: 1.7,
-    lampCandela: 7,
-    gridLines: ['#8d7f6e', '#85786a'],
+    lampCandela: 3.2,
+    gridLines: ['#7d7a75', '#76736e'],
   },
 };
 
@@ -30,6 +30,15 @@ export function soloDirection(elevation) {
   return [x, rise, z];
 }
 
+const GLOW_CEILING = 0.9;
+
+function boostedGlow(material, glow, factor) {
+  const emissive = material.emissive;
+  const brightest = emissive ? Math.max(emissive.r, emissive.g, emissive.b) : 0;
+  if (brightest <= 0) return glow * factor;
+  return Math.min(glow * factor, Math.max(glow, GLOW_CEILING / brightest));
+}
+
 export function scaleGlow(root, factor) {
   let touched = 0;
   root.traverse((node) => {
@@ -37,7 +46,7 @@ export function scaleGlow(root, factor) {
     for (const material of materials) {
       const glow = material.userData?.glow;
       if (typeof glow !== 'number') continue;
-      material.emissiveIntensity = glow * factor;
+      material.emissiveIntensity = factor > 1 ? boostedGlow(material, glow, factor) : glow * factor;
       touched++;
     }
   });

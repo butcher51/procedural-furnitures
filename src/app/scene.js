@@ -40,7 +40,7 @@ export function createStage(viewport) {
 
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
-    new THREE.MeshStandardMaterial({ color: cssColor('--ground', '#ece8e1'), roughness: 1 })
+    new THREE.MeshStandardMaterial({ color: cssColor('--ground', '#ece8e1'), roughness: 1, dithering: true })
   );
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
