@@ -37,7 +37,8 @@ export function potProfile(p) {
   const foot = [[mm(rf * 0.9), 0], [mm(rf), 0.012]];
   if (body === 'belly') {
     const neckR = R * p.neck;
-    return latheProfile([...foot, [R, p.bellyAt * h], [neckR, h * 0.9], [neckR + out, h]], { steps: 2 });
+    const smooth = latheProfile([...foot, [R, p.bellyAt * h], [neckR, h - rimH]], { steps: 2 });
+    return [...smooth, [mm(neckR + Math.min(out, 0.6 * rimH)), mm(h)]];
   }
   if (body === 'bowl') {
     return latheProfile([...foot, [(rf + R) / 2, h * 0.4], [R, p.bellyAt * h], [R * p.neck, h]], { steps: 2 });
@@ -48,8 +49,10 @@ export function potProfile(p) {
 }
 
 export function potShellOptions(p) {
-  return { sides: p.sides, exponent: p.sectionExponent, thickness: p.wall, bottom: 'closed', floor: p.potHeight - p.soilDepth - 0.012 };
+  return { sides: p.sides, exponent: p.sectionExponent, phase: squarePhase(p), thickness: p.wall, bottom: 'closed', floor: p.potHeight - p.soilDepth - 0.012 };
 }
+
+export const squarePhase = (p) => (p.sectionExponent > 2 ? Math.PI / p.sides : 0);
 
 export function supportY(p) {
   if (p.standKind === 'saucer') return SAUCER_WALL;
@@ -135,7 +138,7 @@ export function buildPot(p, mat, profile) {
     parts.push(mesh);
   }
   if (p.standKind === 'saucer') {
-    const dish = latheShell(saucerProfile(p), { sides: 12, exponent: p.sectionExponent, thickness: SAUCER_WALL, bottom: 'closed' });
+    const dish = latheShell(saucerProfile(p), { sides: 12, exponent: p.sectionExponent, phase: p.sectionExponent > 2 ? Math.PI / 12 : 0, thickness: SAUCER_WALL, bottom: 'closed' });
     parts.push(new THREE.Mesh(dish.outside, mat), new THREE.Mesh(dish.inside, mat));
   }
   return parts;
@@ -144,7 +147,7 @@ export function buildPot(p, mat, profile) {
 export function potTris(p) {
   const pot = latheShellTris(potProfile(p), potShellOptions(p)).total;
   if (p.standKind !== 'saucer') return pot;
-  return pot + latheShellTris(saucerProfile(p), { sides: 12, exponent: p.sectionExponent, thickness: SAUCER_WALL, bottom: 'closed' }).total;
+  return pot + latheShellTris(saucerProfile(p), { sides: 12, exponent: p.sectionExponent, phase: p.sectionExponent > 2 ? Math.PI / 12 : 0, thickness: SAUCER_WALL, bottom: 'closed' }).total;
 }
 
 const standCache = new Map();

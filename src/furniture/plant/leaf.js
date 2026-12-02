@@ -150,13 +150,13 @@ export function frondTriangles({ length, rachisWidth, pairs, leafletLength, leaf
     const reach = leafletLength * taper;
     const wid = leafletWidth * (0.6 + 0.4 * taper);
     for (const s of [-1, 1]) {
-      const tipA = [base[0] + s * reach, base[1] - reach * droop, base[2] + reach * 0.45];
-      const tipB = [tipA[0], tipA[1], tipA[2] + wid];
-      const baseB = [base[0], base[1], base[2] + wid];
+      const tip = [base[0] + s * reach * 0.85, base[1] - reach * droop * 0.7, base[2] + reach * 0.8];
+      const widest = [base[0] + s * reach * 0.4, base[1] - reach * droop * 0.25, base[2] + reach * 0.3 + wid];
+      const baseB = [base[0], base[1], base[2] + wid * 0.6];
       const hint = [s * droop, 1, 0];
       const back = [-hint[0], -hint[1], -hint[2]];
-      tris.push({ p: oriented(base, baseB, tipB, hint), role: 'top' }, { p: oriented(base, tipB, tipA, hint), role: 'top' });
-      tris.push({ p: oriented(base, baseB, tipB, back), role: 'bottom' }, { p: oriented(base, tipB, tipA, back), role: 'bottom' });
+      tris.push({ p: oriented(base, baseB, widest, hint), role: 'top' }, { p: oriented(base, widest, tip, hint), role: 'top' });
+      tris.push({ p: oriented(base, baseB, widest, back), role: 'bottom' }, { p: oriented(base, widest, tip, back), role: 'bottom' });
     }
   }
   return tris;

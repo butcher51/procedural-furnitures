@@ -2,7 +2,7 @@ import { createRng } from '../../core/rng.js';
 import { latheShell, latheShellTris } from '../../core/lathe.js';
 import { clamp, lerp } from '../../core/math.js';
 import { bodyGeometry, bodyOptions, bodyProfile, FoliageSink, frondTriangles, frondTris, leafTriangles, leafTris, pathPoint, PEARL_TRIS, pearlTriangles, rotation, soilProfile, tubeTriangles, tubeTris } from './leaf.js';
-import { normalisedRadius, potFrame, potTris, standTris } from './pot.js';
+import { normalisedRadius, potFrame, potTris, squarePhase, standTris } from './pot.js';
 
 const RAD = Math.PI / 180;
 const m4 = (v) => Math.round(v * 1e4) / 1e4 + 0;
@@ -27,7 +27,7 @@ function cachedBody(rec) {
 }
 
 export function soilRecord(p, frame) {
-  return { k: 'soil', base: [0, m4(frame.soilY), 0], radius: frame.soilRadius, depth: SOIL_SINK, mound: SOIL_MOUND, sides: p.sides, exponent: p.sectionExponent, col: 'dressing' };
+  return { k: 'soil', base: [0, m4(frame.soilY), 0], radius: frame.soilRadius, depth: SOIL_SINK, mound: SOIL_MOUND, sides: p.sides, exponent: p.sectionExponent, phase: squarePhase(p), col: 'dressing' };
 }
 
 export function recordTris(rec) {
@@ -74,7 +74,7 @@ export function writeRecord(rec, sink, colours) {
       break;
     }
     case 'soil': {
-      const shell = latheShell(soilProfile(rec), { sides: rec.sides, exponent: rec.exponent, bottom: 'closed' });
+      const shell = latheShell(soilProfile(rec), { sides: rec.sides, exponent: rec.exponent, phase: rec.phase, bottom: 'closed' });
       sink.geometry(shell.outside, (v) => v, rec.base, colours[rec.col]);
       shell.outside.dispose();
       break;
@@ -196,8 +196,11 @@ function monstera(ctx) {
       const base = along([0, 0, 0], yaw, b, soilY - SOIL_SINK);
       const nominal = clamp(0.14 + 0.2 * p.plantHeight, 0.16, 0.45) * p.leafScale * lerp([0.85, 1.15], u[4]);
       const reachMax = Math.max(0.08, Math.min(half, REACH_LIMIT - 0.04) - 0.75 * nominal) * (p.form === 'pole' ? 0.75 : 1);
-      const d = reachMax * lerp([0.55, 1], u[1]) * scale;
-      const hFrac = clamp(lerp([0.5, 1], u[2]) - 0.3 * p.droop * (d / reachMax - 0.5), 0.3, 1);
+      const open = p.form === 'open';
+      const outer = open && i % 2 === 1;
+      const inner = open && !outer;
+      const d = reachMax * (outer ? lerp([0.8, 1], u[1]) : inner ? lerp([0.3, 0.6], u[1]) : lerp([0.55, 1], u[1])) * scale;
+      const hFrac = outer ? lerp([0.3, 0.6], u[2]) : inner ? lerp([0.7, 1], u[2]) : clamp(lerp([0.5, 1], u[2]) - 0.3 * p.droop * (d / reachMax - 0.5), 0.3, 1);
       const top = soilY + p.plantHeight * hFrac * (p.form === 'pole' ? 0.9 : 1);
       const rise = top - soilY;
       const points = [
@@ -210,7 +213,7 @@ function monstera(ctx) {
       const length = clamp(0.14 + 0.2 * p.plantHeight, 0.16, 0.45) * p.leafScale * lerp([0.85, 1.15], u[4]) * scale;
       const mature = d > 0.7 * reachMax;
       const blade = leaf({
-        base: points[3], yaw, pitch: clamp(lerp([-5, 30], u[3]) - 25 * p.droop + lift, -35, 75), roll: lerp([-15, 15], u[5]), length, width: length * 0.85, outline: 'split', rows: 7,
+        base: points[3], yaw, pitch: clamp((outer ? lerp([-10, 15], u[3]) : inner ? lerp([10, 40], u[3]) : lerp([-5, 30], u[3]) - 25 * p.droop) + lift, -35, 75), roll: lerp(open ? [-40, 40] : [-15, 15], u[5]), length, width: length * 0.85, outline: 'split', rows: 7,
         fold: 8, curl: lerp([5, 25], p.droop), lobes: mature ? p.lobes : 0, col: mature ? 'leaf' : 'leaf2', col2: 'leaf2', splash: p.variegation === 'splash', splashSeed: p.foliageSeed + i, parent: petiole,
       });
       return [petiole, blade];
@@ -248,23 +251,36 @@ function fiddle(ctx) {
     }, true));
   }
   if (p.form === 'standard') {
+    const k = 3 + Math.round(p.density * 2);
     const n = Math.round(24 + p.density * 24);
-    const rest = p.plantHeight * (1 - 0.625);
-    const crown = { y: lerp([0.25, 0.35], 0.5) * rest, rv: 0.4 * rest, rc: Math.max(0.08, half * 0.8) };
+    const per = Math.ceil(n / k);
+    const branchLength = 0.5 * Math.max(0.1, Math.min(half, 0.45) - 0.1);
+    const branches = [];
+    for (let b = 0; b < k; b++) {
+      const u = ctx.draws();
+      units.push(unit(() => {
+        const trunk = trunks[0];
+        const t = lerp([0.85, 1], b / k);
+        const start = pathPoint(trunk.points, t);
+        const yaw = ctx.off + (b * 360) / k + lerp([-15, 15], u[0]);
+        const len = branchLength * lerp([0.9, 1.1], u[1]);
+        const out = along(start, yaw, len * 0.4, start[1] + len * 0.35);
+        const tip = along(start, yaw, len, start[1] + len * 0.75);
+        const branch = stem([start, out, tip], 0.007, 0.004, 4, 3, 'trunk', trunk);
+        branches[b] = branch;
+        return [branch];
+      }, true));
+    }
     for (let i = 0; i < n; i++) {
       const u = ctx.draws();
       units.push(unit((scale, lift) => {
-        const trunk = trunks[0];
-        const top = trunk.points[trunk.points.length - 1];
-        const up = 1 - (1.2 * (i + 0.5)) / n;
-        const flat = Math.sqrt(Math.max(0, 1 - up * up));
-        const phi = (i * 137.5 + ctx.off) * RAD;
-        const tip = [top[0] + Math.cos(phi) * flat * crown.rc * scale, top[1] + crown.y + up * crown.rv, top[2] + Math.sin(phi) * flat * crown.rc * scale];
-        const branch = stem([top, tip], 0.005, 0.003, 4, 2, 'trunk', trunk);
-        const yaw = Math.atan2(tip[0] - top[0], tip[2] - top[2]) / RAD;
-        const length = clamp(0.14 + 0.06 * u[0], 0.12, 0.2) * p.leafScale * scale;
-        const blade = leaf({ base: tip, yaw, pitch: clamp(Math.asin(clamp(up, -1, 1)) / RAD * 0.6 + 15 + lift, -10, 80), roll: lerp([-10, 10], u[1]), length, width: length * 0.7, outline: 'fiddle', rows: 4, fold: 12, curl: 8, col: 'leaf', parent: branch });
-        return [branch, blade];
+        const b = i % k;
+        const branch = branches[b];
+        const t = 0.25 + 0.75 * ((Math.floor(i / k) + 0.5) / per);
+        const base = pathPoint(branch.points, t);
+        const length = lerp([0.18, 0.26], u[0]) * p.leafScale * scale;
+        const pitch = clamp(lerp([10, 55], u[1]) + (t > 0.8 ? 20 : 0) + lift, -10, 80);
+        return [leaf({ base, yaw: ctx.azimuth(i, u[2]), pitch, roll: lerp([-10, 10], u[3]), length, width: length * 0.7, outline: 'fiddle', rows: 4, fold: 12, curl: 8, col: 'leaf', parent: branch })];
       }));
     }
     return units;
@@ -328,13 +344,13 @@ function frondRun(pitch, curl) {
   return Math.max(run, 0.05);
 }
 
-const frondLength = (height, pitch, curl, reach) => Math.min(height / frondRise(pitch, curl), reach / (frondRun(pitch, curl) + 0.22));
+const frondLength = (height, pitch, curl, reach) => Math.min(height / frondRise(pitch, curl), reach / (frondRun(pitch, curl) + 0.2));
 
 function frond(ctx, base, yaw, pitch, curl, length, pairs, u, parent) {
   const { p } = ctx;
   return {
-    k: 'frond', base: v3(base), yaw: d1(yaw), pitch: d1(pitch), length: m4(length), rachisWidth: 0.012, pairs, leafletLength: m4(length * 0.26 * p.leafScale),
-    leafletWidth: m4(length * 0.05), curl: d1(curl), droop: m4(lerp([0.2, 0.7], p.droop)), col: 'leaf', col2: 'leaf2', parent,
+    k: 'frond', base: v3(base), yaw: d1(yaw), pitch: d1(pitch), length: m4(length), rachisWidth: 0.012, pairs, leafletLength: m4(length * 0.24 * p.leafScale),
+    leafletWidth: m4(length * 0.028), curl: d1(curl), droop: m4(lerp([0.45, 1], p.droop)), col: 'leaf', col2: 'leaf2', parent,
   };
 }
 
@@ -347,37 +363,58 @@ function palm(ctx) {
       const u = ctx.draws();
       units.push(unit((scale, lift) => {
         const yaw = ctx.azimuth(i, u[2]);
-        const pitch = clamp(lerp([62, 82], u[0]) + lift, 30, 88);
-        const curl = lerp([25, 60], p.droop);
-        const length = frondLength(p.plantHeight * lerp([0.75, 1], u[1]), pitch, curl, REACH_LIMIT - 0.03) * scale;
-        const base = along([0, 0, 0], yaw, 0.1 * frame.mouthRadius, soilY - SOIL_SINK);
-        return [frond(ctx, base, yaw, pitch, curl, length, 12, u, 'soil')];
+        const pitch = clamp(lerp([68, 85], u[0]) + lift, 30, 88);
+        const curl = lerp([20, 45], p.droop);
+        const crown = p.plantHeight * lerp([0.12, 0.25], u[3]);
+        const root = along([0, 0, 0], yaw, 0.06 * frame.mouthRadius, soilY - SOIL_SINK);
+        const top = along([0, 0, 0], yaw, 0.15 * frame.mouthRadius, soilY + crown);
+        const sheath = stem([root, top], 0.01, 0.008, 4, 2, 'stem', 'soil');
+        const length = frondLength((p.plantHeight - crown) * lerp([0.85, 1], u[1]), pitch, curl, REACH_LIMIT - 0.03) * scale;
+        return [sheath, frond(ctx, sheath.points[1], yaw, pitch, curl, length, 15, u, sheath)];
       }));
     }
     return units;
   }
-  const canes = 1 + Math.round(p.density * 4);
+  const canes = 3 + Math.round(p.density * 2);
   for (let c = 0; c < canes; c++) {
     const u = ctx.draws();
     const yaw = d1(ctx.off + (c * 360) / canes + lerp([-20, 20], u[3]));
-    const spreadR = canes === 1 ? 0 : 0.45 * frame.mouthRadius;
+    const spreadR = 0.45 * frame.mouthRadius;
     const base = along([0, 0, 0], yaw, spreadR, 0);
-    const caneHeight = p.plantHeight * lerp([0.45, 0.8], u[0]);
+    const caneHeight = p.plantHeight * lerp([0.3, 0.6], u[0]);
     const lean = lerp([0.02, 0.09], u[1]);
     units.push(unit((scale, lift) => {
       const cane = stem(trunkPoints(base, lean, yaw, soilY, caneHeight, 0.008), 0.008, 0.005, 5, 4, 'stem', 'soil');
       const top = cane.points[cane.points.length - 1];
-      const count = 2 + Math.round(u[2] * 2);
+      const count = 3 + Math.round(u[2]);
       const rest = p.plantHeight - caneHeight;
       const records = [cane];
+      const reach = REACH_LIMIT - 0.03 - spreadR - lean;
       for (let f = 0; f < count; f++) {
         const fy = yaw + (f * 360) / count + 40 * (u[4] - 0.5);
-        const pitch = clamp(lerp([40, 60], u[5]) + lift, 25, 85);
-        const curl = lerp([30, 60], p.droop);
-        const length = Math.min(0.45 * p.plantHeight, frondLength(rest + 0.05, pitch, curl, REACH_LIMIT - 0.03 - spreadR - lean)) * scale;
-        records.push(frond(ctx, top, fy, pitch, curl, Math.max(0.2, length), 8, u, cane));
+        const pitch = clamp(lerp([50, 70], u[5]) + lift, 25, 85);
+        const curl = lerp([25, 50], p.droop);
+        const length = frondLength(rest + 0.05, pitch, curl, reach) * scale;
+        records.push(frond(ctx, top, fy, pitch, curl, Math.max(0.2, length), 12, u, cane));
+      }
+      const mid = pathPoint(cane.points, lerp([0.6, 0.8], u[6]));
+      for (const side of [-1, 1]) {
+        const pitch = clamp(lerp([40, 60], u[7]) + lift, 25, 85);
+        const length = Math.max(0.15, 0.55 * frondLength(rest + 0.1, pitch, 45, reach)) * scale;
+        records.push(frond(ctx, mid, yaw + 90 * side, pitch, 45, length, 10, u, cane));
       }
       return records;
+    }));
+  }
+  const basal = 2 + Math.round(p.density);
+  for (let b = 0; b < basal; b++) {
+    const u = ctx.draws();
+    units.push(unit((scale, lift) => {
+      const yaw = ctx.azimuth(b, u[0]);
+      const base = along([0, 0, 0], yaw, 0.1 * frame.mouthRadius, soilY - SOIL_SINK);
+      const pitch = clamp(lerp([55, 72], u[1]) + lift, 30, 88);
+      const length = Math.max(0.2, frondLength(p.plantHeight * 0.4, pitch, 40, REACH_LIMIT - 0.05)) * scale;
+      return [frond(ctx, base, yaw, pitch, 40, length, 10, u, 'soil')];
     }));
   }
   return units;
@@ -422,7 +459,7 @@ function cactusColumn(ctx) {
       const radius = slot.radius * (0.7 + 0.3 * scale);
       const main = body({ shape: 'column', base, height: height + SOIL_SINK, radius, ribs: ribsFor(radius), col: 'leaf', parent: 'soil' });
       const records = [main];
-      const arms = slot.height >= 0.6 ? Math.floor(u[0] * 3) : 0;
+      const arms = slots.length === 1 && slot.height >= 0.45 ? 1 + Math.floor(u[0] * 2) : slot.height >= 0.6 ? Math.floor(u[0] * 3) : 0;
       let yaw = ctx.off + 360 * u[1];
       for (let a = 0; a < arms; a++) {
         const ya = soilY + height * lerp([0.35, 0.7], a === 0 ? u[2] : u[3]);
@@ -500,7 +537,7 @@ function cactusRosette(ctx) {
   const { p, soilY } = ctx;
   const n = Math.round(10 + p.density * 14);
   const units = [];
-  const splayMax = lerp([50, 80], p.droop);
+  const splayMax = lerp([60, 80], p.droop);
   const reach = Math.max(p.plantHeight, p.spread / 2) * 0.95;
   for (let i = 0; i < n; i++) {
     const u = ctx.draws();
@@ -546,13 +583,13 @@ function trailing(ctx) {
     units.push(unit((scale, lift) => {
       const yaw = ctx.azimuth(i, u[6]);
       const base = along([0, 0, 0], yaw, 0.5 * frame.mouthRadius * u[0], soilY - SOIL_SINK);
-      const rise = p.plantHeight * lerp([0.4, 1], u[1]);
-      const out = lerp([0.02, 0.1], u[2]) * scale;
+      const rise = p.plantHeight * lerp([0.25, 0.55], u[1]);
+      const out = lerp([0.02, 0.07], u[2]) * scale;
       const top = along(base, yaw, out, soilY + Math.max(rise, 0.04));
       const mid = along(base, yaw, out * 0.3, soilY + Math.max(rise, 0.04) * 0.55);
       const petiole = stem([base, mid, top], 0.003, 0.002, 4, 2, 'stem', 'soil');
       const length = lerp([0.07, 0.1], u[3]) * p.leafScale * scale;
-      return [petiole, leaf({ base: top, yaw, pitch: lerp([15, 40], u[4]) + lift, roll: lerp([-10, 10], u[5]), length, width: length * 0.85, outline: 'heart', rows: 3, fold: 6, curl: 8, col: 'leaf', parent: petiole })];
+      return [petiole, leaf({ base: top, yaw, pitch: lerp([10, 35], u[4]) + lift, roll: lerp([-10, 10], u[5]), length, width: length * 0.85, outline: 'heart', rows: 3, fold: 6, curl: 8, col: 'leaf', parent: petiole })];
     }));
   }
   const rimY = frame.rimY;
@@ -563,24 +600,27 @@ function trailing(ctx) {
     units.push(unit((scale, lift) => {
       let yaw = d1(ctx.off + (i * 360) / strands + lerp([-10, 10], u[0]));
       for (let tries = 0; tries < 12 && legAz.some((a) => azimuthGap(a, yaw) < 25); tries++) yaw = d1(yaw + 8);
-      const drop = p.vineLength * (i === 0 ? 1 : lerp([0.5, 1], u[1])) * scale;
-      const wide = lerp([0.02, 0.05], p.droop);
+      const drop = Math.min(Math.max(0.06, p.vineLength * (i === 0 ? 1 : lerp([0.5, 1], u[1])) * scale), Math.max(0.04, frame.rimY - frame.floorClearance - 0.005));
+      const wide = lerp([0.01, 0.03], p.droop);
       const ringMin = frame.ring ? frame.ring.radius + 0.012 : 0;
-      const hang = (y, frac) => Math.max(frame.outerExtentAt(y) + 0.03, ringMin) + wide * frac;
-      const rimR = frame.outerExtentAt(rimY - 0.001) + 0.03;
+      const hang = (y, frac) => Math.max(frame.outerExtentAt(y) + 0.02, ringMin) + wide * frac;
+      const rimR = frame.outerExtentAt(rimY - 0.001) + 0.012;
+      const wallY = rimY - 0.025;
       const pts = [
         along([0, 0, 0], yaw, 0.6 * frame.mouthRadius, soilY - SOIL_SINK),
         along([0, 0, 0], yaw, 0.85 * frame.mouthRadius, rimY + 0.03),
         along([0, 0, 0], yaw, rimR, rimY + 0.012),
-        ...[1, 2, 3].map((k) => along([0, 0, 0], yaw, hang(rimY - (drop * k) / 3, k / 3), rimY - (drop * k) / 3)),
+        along([0, 0, 0], yaw, hang(wallY, 0), wallY),
+        ...[1, 2, 3].map((k) => along([0, 0, 0], yaw, hang(wallY - ((drop - 0.025) * k) / 3, k / 3), wallY - ((drop - 0.025) * k) / 3)),
       ];
       const vine = stem(pts, 0.004, 0.003, 4, clamp(Math.ceil(drop / 0.08) + 2, 5, 12), 'stem', 'soil');
       const records = [vine];
-      const spacing = lerp([0.05, 0.09], u[2]);
-      const tRim = 2 / (pts.length - 1);
-      const count = Math.floor(drop / spacing);
-      const size = lerp([0.05, 0.08], u[3]) * p.leafScale * scale;
+      const lowPot = p.standKind === 'none' || p.standKind === 'saucer';
       const pearls = p.vineLeaf === 'pearl';
+      const spacing = pearls ? lerp([0.014, 0.02], u[2]) : lowPot ? lerp([0.04, 0.06], u[2]) : lerp([0.05, 0.09], u[2]);
+      const tRim = 3 / (pts.length - 1);
+      const count = Math.floor(drop / spacing);
+      const size = lerp([0.05, 0.08], u[3]) * p.leafScale * scale * (lowPot ? 0.7 : 0.85);
       for (let k = 0; k < count; k++) {
         const t = tRim + ((1 - tRim) * (k + 0.5)) / count;
         const at = pathPoint(vine.points, t);
@@ -593,7 +633,7 @@ function trailing(ctx) {
         });
         if (!clear) break;
         if (pearls) {
-          records.push({ k: 'pearl', base: v3(at), radius: m4(lerp([0.008, 0.012], u[4]) * scale), col: 'leaf', parent: vine });
+          records.push({ k: 'pearl', base: v3(at), radius: m4(lerp([0.009, 0.012], u[4]) * Math.max(scale, 0.8)), col: 'leaf', parent: vine });
         } else {
           records.push(leaf({ base: at, yaw: yaw + lerp([-40, 40], (u[5] + k * 0.37) % 1), pitch: -lerp([30, 70], (u[4] + k * 0.23) % 1) + lift * 0.3, length: size, width: size * 0.85, outline: 'heart', rows: 3, fold: 6, curl: 6, col: 'leaf', parent: vine }));
         }

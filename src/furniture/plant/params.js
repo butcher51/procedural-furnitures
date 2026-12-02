@@ -1,5 +1,5 @@
 import { hsl, pickWood, STONE_TONES, FRAME_COLORS } from '../../core/color.js';
-import { accentColor, harmoniousSecondary, hexToHsl, muted, paintColor, pickFoliage, shade, swatch } from '../../core/palette.js';
+import { accentColor, harmoniousSecondary, hexToHsl, muted, paintColor, PAINTS, pickFoliage, shade, swatch } from '../../core/palette.js';
 import { rollStyle, rollCycle, weightedPickAt as pickU } from '../../core/rng.js';
 import { clamp, lerp } from '../../core/math.js';
 import { layoutFoliage } from './foliage.js';
@@ -24,7 +24,7 @@ export const HEIGHT_RANGE = {
   monstera: { open: [0.45, 1.2], pole: [0.45, 1.2] },
   fiddle: { column: [0.8, 1.7], bush: [0.8, 1.7], standard: [0.8, 1.4] },
   sword: { fan: [0.35, 1.0], clumps: [0.35, 1.0] },
-  palm: { fountain: [0.8, 1.7], canes: [0.8, 1.7] },
+  palm: { fountain: [0.8, 1.3], canes: [0.8, 1.3] },
   cactus: { column: [0.4, 1.6], cluster: [0.12, 0.35], rosette: [0.2, 0.55] },
   trailing: { vines: [0.1, 0.25] },
 };
@@ -77,8 +77,8 @@ function generateShape(g, style, kind) {
     let spread;
     let height;
     if (small) {
-      potD = style === 'trailing' ? lerp([0.15, 0.28], u.potD) : form === 'cluster' ? lerp([0.2, 0.4], u.potD) : lerp([0.16, 0.4], u.potD);
       height = lerp(HEIGHT_RANGE[style][form], u.height);
+      potD = style === 'trailing' ? lerp([0.15, 0.28], u.potD) : form === 'cluster' ? clamp(height * lerp([0.9, 1.4], u.potD), 0.16, 0.28) : clamp(height * lerp([0.8, 1.2], u.potD), 0.14, 0.34);
       spread = potD * (style === 'trailing' ? lerp([0.9, 1.3], u.spread) : lerp([0.8, 1.6], u.spread));
     } else {
       const sizes = plantSizes(style, form, u, 0);
@@ -90,7 +90,8 @@ function generateShape(g, style, kind) {
     spread = Math.min(spread, 1.3);
     potD = Math.max(potD, 0.2 * height, small || style === 'monstera' ? 0.3 * spread : 0);
     const aspectRange = body === 'bowl' && kind === 'footed' ? ASPECT.footed : ASPECT[kind];
-    const potHeight = clamp(potD * lerp(aspectRange, u.aspect), 0.08, 0.7);
+    let potHeight = clamp(potD * lerp(aspectRange, u.aspect), 0.08, 0.7);
+    if (style === 'cactus' && form !== 'column') potHeight = Math.min(potHeight, Math.max(0.08, 1.2 * height));
     const taper = lerp(TAPER[kind], u.taper);
     const bellyAt = body === 'belly' ? lerp([0.45, 0.6], u.belly) : body === 'bowl' ? lerp([0.7, 0.85], u.belly) : 1;
     const neck = body === 'belly' ? lerp([0.7, 0.85], u.neck) : body === 'bowl' ? lerp([0.92, 1], u.neck) : 1;
@@ -203,7 +204,9 @@ function generateFoliage(g, style, kind, shape, stand) {
     const full = { style, kind, ...shape, ...stand, ...base };
     if (style === 'trailing') {
       const frame = potFrame(full);
-      base.vineLength = lerp([0.4, 1], f[7]) * Math.max(0.1, frame.rimY - frame.floorClearance);
+      const room = Math.max(0.1, frame.rimY - frame.floorClearance);
+      const lowPot = shape.standKind === 'none' || shape.standKind === 'saucer';
+      base.vineLength = lerp([0.4, 1], f[7]) * (lowPot ? Math.min(room, Math.max(0.1, 0.5 * frame.rimY)) : room);
       full.vineLength = base.vineLength;
     }
     const layout = layoutFoliage(full);
@@ -218,15 +221,18 @@ function generateFoliage(g, style, kind, shape, stand) {
 
 function generatePalette(g, foliage) {
   return g.roll('palette', (r) => {
-    let paint = paintColor(r);
+    const nonGreen = Object.fromEntries(PAINTS.filter((c) => !GREEN_PAINTS.includes(c.name)).map((c) => [c.name, c.w]));
+    let paint = paintColor(r, { weights: nonGreen });
     const leaf = hexToHsl(foliage.leafColor);
     const dh = Math.abs(paint.h - leaf.h);
     const hueGap = Math.min(dh, 1 - dh);
-    if (hueGap < 0.08 && Math.abs(paint.l - leaf.l) < 0.15) paint = { ...paint, ...shade(paint, paint.l >= leaf.l ? 0.2 : -0.2) };
+    if (hueGap < 0.12 && Math.abs(paint.l - leaf.l) < 0.25) paint = { ...paint, ...shade(paint, paint.l >= leaf.l ? 0.25 : -0.25) };
     const accent = accentColor(r, paint);
     return { paint: paint.hex, accent: accent.hex };
   });
 }
+
+const GREEN_PAINTS = ['sage', 'olive', 'forest'];
 
 const POT_FINISH = {
   tapered: { terracotta: 0.45, matte: 0.2, glazed: 0.2, white: 0.1, stone: 0.05 },
@@ -264,14 +270,14 @@ function generateFinish(g, kind, stand, palette) {
       const which = pickU(f[1], { ticking: 0.4, dots: 0.35, herringbone: 0.25 });
       potPattern = {
         ticking: { kind: 'ticking', direction: 'vertical', spacing: lerp([0.02, 0.05], f[8]), width: lerp([0.3, 0.45], f[9]) },
-        dots: { kind: 'dots', spacing: lerp([0.03, 0.06], f[8]), layout: 'offset' },
+        dots: { kind: 'dots', spacing: lerp([0.045, 0.07], f[8]), layout: 'offset' },
         herringbone: { kind: 'herringbone', band: lerp([0.02, 0.03], f[8]) },
       }[which];
     } else if (potFinish === 'stone' && stoneTone.name === 'grey terrazzo') potPattern = { kind: 'terrazzo' };
     const potColor = {
       terracotta: terracotta.hex, matte: palette.paint, glazed: palette.paint, pattern: palette.paint, stone: stoneHex, white: FRAME_COLORS.white, black: FRAME_COLORS.black, wood: woodHex,
     }[potFinish];
-    const mode = pickU(f[3], { light: 0.4, white: 0.3, dark: 0.3 });
+    const mode = potPattern?.kind === 'dots' ? pickU(f[3], { light: 0.55, white: 0.45 }) : pickU(f[3], { light: 0.4, white: 0.3, dark: 0.3 });
     const potSecondary = potFinish === 'pattern' ? harmoniousSecondary(swatch(palette.paint), mode).hex : null;
     const standFinish = pickU(f[4], standFinishWeights(kind, stand));
     const standColor = { wood: woodHex, black: FRAME_COLORS.black, white: FRAME_COLORS.white, metal: FRAME_COLORS.metal, painted: palette.accent, stone: stoneHex }[standFinish] ?? null;
