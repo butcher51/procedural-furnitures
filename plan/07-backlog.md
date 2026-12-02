@@ -98,6 +98,25 @@ Same shape as M2 + M3. These kit additions come first and are architect-led:
 - Lathe helpers for shades and pots.
 - Optional dark "evening" theme.
 
+Specs: `specs/{lamp,plant,rug,wardrobe}.md`, rulings V1–V14 in `specs/_kit-additions-wave3.md`.
+★ Specs approved 2026-12-02 with every gate recommendation (display stands, keep `task` lamps, no green allowance,
+point light in both themes, evening theme as a default-off toggle, All weights lamp 1 / plant 1 / rug 0.3 /
+wardrobe 0.5, rug caps 2.00 × 2.80 / ⌀ 2.20, scope trims as listed, wardrobe `look` cycled).
+
+| # | Task | Agent | Depends |
+|---|---|---|---|
+| 5.1 | Specs (lamp, plant, rug, wardrobe) + architect review | furniture-designer, architect | M4 |
+| 5.2 | ★ Human approval of specs | you | 5.1 |
+| 5.3 | T1: wave-2 hash baseline (B0), generalised cycled-group test, emissive calm scan, `balance` in `stable`, `TYPE_RULES` | test-engineer | 5.2 |
+| 5.4 | K1 lathe (A1–A2) | architect | 5.2 |
+| 5.5 | K2 colour & materials (A3–A8, A10) | architect | 5.2 |
+| 5.6 | K3 `ornament` shader (A9) | architect | 5.2 |
+| 5.7 | K4 casework & fronts (B1–B4, C1–C4) | architect | 5.3 |
+| 5.8 | U1 app: shared PointLight + `lightSources`, `soloElevation`, evening theme toggle | ui-engineer | 5.2 |
+| 5.9 | Generators: lamp, plant, rug, wardrobe | generator-engineer | 5.4–5.7 |
+| 5.10 | Visual review loop per type (≤ 3 rounds) | visual-reviewer ↔ generator-engineer | 5.9 |
+| 5.11 | ★ Human approval of wave 3 | you | 5.10 |
+
 ## M6 — Ensembles
 
 | # | Task | Agent |
