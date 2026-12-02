@@ -6,6 +6,8 @@
   <title>Procedural Furniture</title>
   <style>
     :root {
+      --raised: #ffffff;
+      --raised-soft: #fffffff2;
       --bg: #f5f3ef;
       --ground: #ece8e1;
       --panel: #ffffffd9;
@@ -21,6 +23,21 @@
       --r-card: 10px;
       --hit: 32px;
       --sheet-h: 0px;
+    }
+    :root[data-theme="evening"] {
+      color-scheme: dark;
+      --raised: #3d3935;
+      --raised-soft: #3d3935f2;
+      --bg: #302d2a;
+      --ground: #6f6c68;
+      --panel: #2c2926d9;
+      --border: #4b463f;
+      --text: #ece8e1;
+      --muted: #a29b8f;
+      --accent: #ece8e1;
+      --on-accent: #2b2a28;
+      --focus: #857d70;
+      --shadow: 0 8px 24px #00000040;
     }
     * { box-sizing: border-box; }
     [hidden] { display: none !important; }
@@ -41,7 +58,7 @@
       border: 1px solid var(--border);
       border-bottom-width: 2px;
       border-radius: 4px;
-      background: #fff;
+      background: var(--raised);
       color: var(--text);
     }
     .sr-only {
@@ -67,7 +84,7 @@
       padding: 12px 16px;
       min-height: 52px;
       border-bottom: 1px solid var(--border);
-      background: #fff;
+      background: var(--raised);
       flex: none;
       position: relative;
       z-index: 5;
@@ -127,7 +144,7 @@
       font-size: 13px;
       white-space: nowrap;
     }
-    .chip:hover { background: #fff; }
+    .chip:hover { background: var(--raised); }
     .chip[aria-checked="true"] { background: var(--accent); color: var(--on-accent); }
 
     .menu-wrap { position: relative; }
@@ -137,7 +154,7 @@
       right: 0;
       min-width: 220px;
       padding: 4px;
-      background: #fffffff2;
+      background: var(--raised-soft);
       border: 1px solid var(--border);
       border-radius: var(--r-panel);
       box-shadow: var(--shadow);
@@ -284,7 +301,7 @@
     #toast input { font: 12px ui-monospace, Consolas, monospace; width: 220px; padding: 3px 6px; border: 1px solid var(--border); border-radius: var(--r-input); background: var(--bg); color: var(--text); }
 
     #help { position: absolute; inset: 0; display: grid; place-items: center; background: #2b2a2814; z-index: 7; }
-    .help { width: 420px; max-width: calc(100% - 32px); padding: 16px 20px; border-radius: var(--r-card); box-shadow: var(--shadow); background: #fffffff2; border: 1px solid var(--border); }
+    .help { width: 420px; max-width: calc(100% - 32px); padding: 16px 20px; border-radius: var(--r-card); box-shadow: var(--shadow); background: var(--raised-soft); border: 1px solid var(--border); }
     .help:focus { outline: none; }
     .help h2 { margin: 0 0 10px; font-size: 14px; }
     .help dl { display: grid; grid-template-columns: 110px 1fr; gap: 5px 12px; margin: 0; }
@@ -410,6 +427,7 @@
           <button type="button" role="menuitem" data-menu="help"><span>Keyboard shortcuts</span><kbd>?</kbd></button>
           <button type="button" role="menuitem" data-menu="clear" disabled>Clear all rolls</button>
           <button type="button" role="menuitemcheckbox" data-menu="anim" aria-checked="true"><span>Animations</span><span class="state">On</span></button>
+          <button type="button" role="menuitemcheckbox" data-menu="theme" aria-checked="false"><span>Evening theme</span><span class="state">Off</span></button>
         </div>
       </div>
     </div>

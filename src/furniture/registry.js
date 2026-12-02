@@ -7,6 +7,10 @@ import shelf from './shelf/index.js';
 import cabinet from './cabinet/index.js';
 import desk from './desk/index.js';
 import bed from './bed/index.js';
+import lamp from './lamp/index.js';
+import plant from './plant/index.js';
+import rug from './rug/index.js';
+import wardrobe from './wardrobe/index.js';
 
 const definitions = new Map();
 
@@ -38,3 +42,7 @@ register(shelf);
 register(cabinet);
 register(desk);
 register(bed);
+register(lamp);
+register(plant);
+register(rug);
+register(wardrobe);

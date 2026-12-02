@@ -4,7 +4,7 @@ import { shade, swatch } from './palette.js';
 import { weightedPick } from './rng.js';
 import { clamp } from './math.js';
 
-export const DECOR_KINDS = ['b', 's', 'vase', 'bowl', 'orb', 'cup', 'box', 'slab', 'frame', 'bin', 'plant'];
+export const DECOR_KINDS = ['b', 's', 'vase', 'bowl', 'orb', 'cup', 'box', 'slab', 'frame', 'bin', 'fold', 'plant'];
 
 export const DECOR = {
   vase: { sides: 6, profile: [[0.3, 0], [0.46, 0.18], [0.48, 0.42], [0.3, 0.72], [0.17, 0.88], [0.22, 1]] },
@@ -13,7 +13,7 @@ export const DECOR = {
   cup: { sides: 8, profile: [[0.44, 0], [0.5, 0.06], [0.5, 0.94], [0.46, 1]] },
 };
 
-export const CONTENT_TRIS = { b: 28, s: 28, vase: 84, bowl: 80, orb: 72, cup: 80, box: 44, slab: 44, frame: 88, bin: 88, plant: 0 };
+export const CONTENT_TRIS = { b: 28, s: 28, vase: 84, bowl: 80, orb: 72, cup: 80, box: 44, slab: 44, frame: 88, bin: 88, fold: 44, plant: 0 };
 
 const color = new THREE.Color();
 const deg = THREE.MathUtils.degToRad;
@@ -163,6 +163,13 @@ function writeBook(wr, { w, h, d }, transform, cover, pages) {
 
 const FRAME_DEPTH = 0.018;
 
+const foldRadius = (layer) => Math.min(0.01, layer.h * 0.4);
+
+function turnedExtent(layer) {
+  const a = deg(Math.abs(layer.yaw ?? 0));
+  return { x: layer.w * Math.cos(a) + layer.d * Math.sin(a), z: layer.d * Math.cos(a) + layer.w * Math.sin(a) };
+}
+
 export function decorFootprint(rec) {
   if (rec.k === 'b') {
     const th = deg(Math.abs(rec.lean ?? 0));
@@ -176,6 +183,14 @@ export function decorFootprint(rec) {
       h += b.w;
     }
     if (rec.top) h += rec.top.h ?? rec.top.size;
+    return { w, h };
+  }
+  if (rec.k === 'fold') {
+    let w = 0, h = 0;
+    for (const layer of rec.layers) {
+      w = Math.max(w, turnedExtent(layer).x);
+      h += layer.h;
+    }
     return { w, h };
   }
   if (rec.k === 'frame') {
@@ -235,6 +250,14 @@ export function buildDecor(records, surface, colours, mat) {
       const yaw = deg(Math.abs(rec.yaw ?? 0));
       const fw = rec.w * Math.cos(yaw) + rec.d * Math.sin(yaw);
       box(rec.k === 'slab' ? 0.003 : 0.006, 0, 0, 0, rec.w, rec.h, rec.d, objectOf(rec.c), frameOf(x + fw / 2, y0, cz, rec.yaw ?? 0));
+    } else if (rec.k === 'fold') {
+      const cx = x + decorFootprint(rec).w / 2;
+      let y = y0;
+      for (const layer of rec.layers) {
+        wr.begin('fold', y);
+        box(foldRadius(layer), 0, 0, 0, layer.w, layer.h, layer.d, objectOf(layer.c), frameOf(cx, y, cz, layer.yaw ?? 0));
+        y += layer.h;
+      }
     } else if (rec.k === 'bin') {
       wr.begin('bin', y0);
       const cx = x + rec.w / 2;
@@ -259,6 +282,7 @@ export function decorTriangles(records) {
   let tris = 0;
   for (const rec of records) {
     if (rec.k === 's') tris += rec.books.length * CONTENT_TRIS.s + (rec.top ? CONTENT_TRIS[rec.top.k] : 0);
+    else if (rec.k === 'fold') tris += rec.layers.length * CONTENT_TRIS.fold;
     else tris += CONTENT_TRIS[rec.k] ?? 0;
   }
   return tris;
@@ -281,7 +305,14 @@ export const SHELF_MOODS = {
   library: { fill: [0.7, 0.95], arrange: { row: 0.72, split: 0.18, stack: 0.1 }, lean: 0.35, bin: 0.1, objectChance: 0.35 },
   styled: { fill: [0.4, 0.7], arrange: { row: 0.3, split: 0.3, stack: 0.22, objects: 0.18 }, lean: 0.5, bin: 0.3, objectChance: 0.5 },
   sparse: { fill: [0.15, 0.4], arrange: { row: 0.12, split: 0.1, stack: 0.33, objects: 0.33, empty: 0.12 }, lean: 0.4, bin: 0.4, objectChance: 0.7 },
+  closet: {
+    fill: [0.4, 0.8], arrange: { objects: 0.55, stack: 0.25, empty: 0.2 }, lean: 0, bin: 0.4, objectChance: 0.5,
+    objectKinds: ['box'], boxSize: [0.2, 0.34], folds: true,
+  },
 };
+
+const FOLD_SIZE = { w: [0.26, 0.36], d: [0.2, 0.3], h: [0.025, 0.05] };
+const BASKET_WIDTH = [0.26, 0.4];
 
 const THICKNESS_MIX = [[[0.015, 0.025], 0.45], [[0.025, 0.04], 0.4], [[0.04, 0.06], 0.15]];
 const HEIGHT_CLASSES = [[[0.17, 0.21], 0.4], [[0.21, 0.25], 0.4], [[0.26, 0.31], 0.2]];
@@ -298,6 +329,8 @@ export function layoutShelfContents(r, surfaces, opts = {}) {
     inset = 0.01,
   } = opts;
   const M = SHELF_MOODS[mood] ?? SHELF_MOODS.styled;
+  const kindsOfObjects = M.objectKinds ?? objectKinds;
+  const boxSize = M.boxSize ?? [0.08, 0.16];
   const n = surfaces.length;
   const maxObjects = mood === 'library' ? Math.max(1, Math.floor(n / 3)) : Infinity;
   const maxEmpty = Math.floor(0.3 * n);
@@ -374,7 +407,7 @@ export function layoutShelfContents(r, surfaces, opts = {}) {
       return { recs: mirrored, end: r3(from + to - x) };
     };
 
-    const object = (avail, kind = r.pick(objectKinds)) => {
+    const object = (avail, kind = r.pick(kindsOfObjects)) => {
       if (objects >= maxObjects) return null;
       let k = kind;
       if (k === 'frame' && !(allowFrames && s.back)) k = 'box';
@@ -392,8 +425,8 @@ export function layoutShelfContents(r, surfaces, opts = {}) {
         const h = k === 'cup' ? Math.min(r.range(0.08, 0.11), room) : size;
         if (size >= 0.04) rec = { k, size: f3(size), h: f3(h) };
       } else if (k === 'box') {
-        const size = Math.min(r.range(0.08, 0.16), maxD, avail);
-        const h = Math.min(size * r.range(0.7, 1.1), room);
+        const size = Math.min(r.range(boxSize[0], boxSize[1]), maxD, avail);
+        const h = Math.min(size * (M.folds ? r.range(0.4, 0.6) : r.range(0.7, 1.1)), room);
         const d = Math.min(size * r.range(0.8, 1), maxD);
         if (size >= 0.06 && h >= 0.04) rec = { k, w: f3(size), h: f3(h), d: f3(d) };
       } else if (k === 'frame') {
@@ -450,7 +483,55 @@ export function layoutShelfContents(r, surfaces, opts = {}) {
       return rec;
     };
 
-    if (allowBins && !s.top && r.chance(M.bin) && take(CONTENT_TRIS.bin)) {
+    const foldStack = (avail) => {
+      const layers = [];
+      let height = 0;
+      const count = r.int(2, 6);
+      for (let i = 0; i < count; i++) {
+        const layer = {
+          w: f3(Math.min(r.range(...FOLD_SIZE.w), avail)),
+          h: f3(r.range(...FOLD_SIZE.h)),
+          d: f3(Math.min(r.range(...FOLD_SIZE.d), maxD)),
+          c: r.int(0, objectCount - 1),
+          yaw: r3(r.range(-3, 3)),
+        };
+        const turned = turnedExtent(layer);
+        if (turned.x > avail || turned.z > maxD) layer.yaw = 0;
+        if (layer.w < 0.12 || layer.d < 0.08 || height + layer.h > room) break;
+        layers.push(layer);
+        height += layer.h;
+      }
+      if (!layers.length || !take(layers.length * CONTENT_TRIS.fold)) return null;
+      const fz = Math.max(...layers.map((layer) => turnedExtent(layer).z));
+      return { k: 'fold', layers, z: r3(Math.max(s.zFront - inset - fz / 2, s.zBack + 0.001 + fz / 2) - zMid) };
+    };
+
+    const foldRun = (from, to, target) => {
+      const recs = [];
+      let x = from;
+      while (to - x >= 0.12 && x - from < target) {
+        const st = foldStack(Math.min(to - x, FOLD_SIZE.w[1]));
+        if (!st) break;
+        const fw = decorFootprint(st).w;
+        recs.push({ ...st, x: r3(x) });
+        x = r3(x + fw + r.range(0.02, 0.05));
+      }
+      return { recs, end: x };
+    };
+
+    if (M.folds && allowBins && !s.top && room >= 0.12 && r.chance(M.bin)) {
+      const count = Math.max(1, Math.min(3, Math.floor(span / BASKET_WIDTH[0])));
+      const w = f3(Math.min(r.range(...BASKET_WIDTH), (span - 0.01 - (count - 1) * 0.02) / count));
+      const h = f3(Math.min(s.clear - 0.012, r.range(0.14, 0.26)));
+      const d = f3(Math.min(depth - 0.012, r.range(0.26, 0.36)));
+      const left = r3((span - count * w - (count - 1) * 0.02) / 2);
+      const z = r3(Math.max(s.zFront - inset - d / 2, s.zBack + 0.001 + d / 2) - zMid);
+      for (let i = 0; i < count && take(CONTENT_TRIS.bin); i++) {
+        out.push({ k: 'bin', x: r3(left + i * (w + 0.02)), z, w, h, d, c: r.int(0, objectCount - 1) });
+      }
+      return out;
+    }
+    if (!M.folds && allowBins && !s.top && r.chance(M.bin) && take(CONTENT_TRIS.bin)) {
       const w = f3(span - 0.01), h = f3(Math.min(s.clear - 0.012, 0.3)), d = f3(depth - 0.012);
       out.push({ k: 'bin', x: 0.005, w, h, d, c: r.int(0, objectCount - 1) });
       return out;
@@ -491,6 +572,14 @@ export function layoutShelfContents(r, surfaces, opts = {}) {
       if (g1 - g0 >= 0.08 && r.chance(M.objectChance + 0.3)) {
         const o = object(g1 - g0);
         const placed = o && place(o, g0, g1);
+        if (placed) out.push(placed);
+      }
+    } else if (arrangement === 'stack' && M.folds) {
+      const run = foldRun(a, b, fill * span);
+      out.push(...run.recs);
+      if (b - run.end >= 0.22 && r.chance(M.objectChance)) {
+        const o = object(b - run.end - 0.02);
+        const placed = o && place(o, run.end, b);
         if (placed) out.push(placed);
       }
     } else if (arrangement === 'stack') {

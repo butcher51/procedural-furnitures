@@ -35,6 +35,26 @@ export function canRoll(definition, groupId, params) {
   return Boolean(group) && group.rerollable !== false && groupApplies(definition, groupId, params);
 }
 
+export function cycledGroup(definition) {
+  if (definition.kinds && definition.cycled) throw new Error(`${definition.id}: declare either kinds or cycled, not both`);
+  if (definition.kinds) {
+    const weights = definition.kinds;
+    return { id: 'kind', byStyle: null, tables: [weights], weightsFor: () => weights };
+  }
+  if (!definition.cycled) return null;
+  const { id, byStyle } = definition.cycled;
+  return {
+    id,
+    byStyle,
+    tables: Object.values(byStyle),
+    weightsFor(params) {
+      const weights = byStyle[params.style];
+      if (!weights) throw new Error(`${definition.id}: cycled group '${id}' has no weights for style '${params.style}'`);
+      return weights;
+    },
+  };
+}
+
 const SECONDARY_GROUPS = new Set(['style', 'palette', 'pattern', 'finish']);
 
 export function shortcutGroups(definition) {

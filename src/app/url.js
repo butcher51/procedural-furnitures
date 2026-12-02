@@ -1,3 +1,5 @@
+import { themeFrom } from './lighting.js';
+
 const ROLL_PAIR = /^([A-Za-z_-]+)(\d+)$/;
 
 export function encodeRerolls(rerolls) {
@@ -41,6 +43,7 @@ export function readState(search) {
     single: query.get('view') === 'single',
     animate: query.get('anim') !== '0',
     rerolls: decodeRerolls(query.get('r')),
+    theme: themeFrom(query.get('theme')),
   };
 }
 
@@ -51,6 +54,7 @@ export function writeState(state) {
   if (state.item) query.set('item', String(state.item));
   if (state.single) query.set('view', 'single');
   if (!state.animate) query.set('anim', '0');
+  if (state.theme === 'evening') query.set('theme', 'evening');
   const rolls = encodeRerolls(state.rerolls);
   if (rolls) query.set('r', rolls);
   return `?${query.toString().replaceAll('%7E', '~')}`;

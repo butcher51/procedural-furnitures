@@ -4,6 +4,7 @@ import { canvasPatternTexture } from '../core/materials.js';
 import * as registry from '../furniture/registry.js';
 import { createShowroom, rollKey } from './grid.js';
 import { createHelp } from './help.js';
+import { firstLightSource, worldLight } from './lighting.js';
 import { attachKeys } from './keys.js';
 import { ALL_COUNT, ALL_ENTRY, ALL_ID, createScene, pluralOf } from './mix.js';
 import { screenshotName, stepIndex } from './nav.js';
@@ -98,12 +99,13 @@ const grid = stage
   ? createShowroom({
       scene: stage.scene,
       kit,
+      decorate: (object) => stage.decorate(object),
       onProgress(done, total) {
         loaderUi.progress(`Generating ${sceneOf().plural}… ${done} / ${total}`, done, total);
       },
     })
   : null;
-const solo = stage ? createShowroom({ scene: stage.scene, kit, onProgress() {} }) : null;
+const solo = stage ? createShowroom({ scene: stage.scene, kit, decorate: (object) => stage.decorate(object), onProgress() {} }) : null;
 
 let selected = -1;
 let zoomed = false;
@@ -201,6 +203,28 @@ function describeCanvas() {
   $('stepper-label').textContent = `${definition.label} ${item.number}`;
 }
 
+function applyTheme() {
+  const evening = state.theme === 'evening';
+  if (evening) root.dataset.theme = 'evening';
+  else delete root.dataset.theme;
+  toolbar.setTheme(evening);
+  stage?.setTheme(state.theme);
+  syncLight();
+}
+
+function syncLight() {
+  const item = currentItem();
+  const lit = item && item.object.visible && item.object.scale.x > 0.5;
+  const source = lit ? firstLightSource(item.definition, item.params) : null;
+  stage?.setLight(source ? worldLight(source, state.theme, item.object.position) : null);
+}
+
+function toggleTheme() {
+  state.theme = state.theme === 'evening' ? 'day' : 'evening';
+  applyTheme();
+  replaceUrl();
+}
+
 function renderPanel(flash = false) {
   const item = currentItem();
   if (!item) return;
@@ -215,6 +239,7 @@ function renderPanel(flash = false) {
     flash,
   });
   describeCanvas();
+  syncLight();
 }
 
 function select(index, { record = true } = {}) {
@@ -322,7 +347,7 @@ async function populateCurrent({ zoomToItem = false } = {}) {
   if (!ok || run !== epoch) return;
 
   loaderUi.end();
-  if (single && solo.items[0]) stage.frameObject(solo.items[0].object);
+  if (single && solo.items[0]) stage.frameObject(solo.items[0].object, { elevation: solo.items[0].definition.view?.soloElevation });
   stage.invalidate({ shadow: true });
   const showroom = room();
   const count = showroom.items.length;
@@ -356,6 +381,7 @@ async function generate({ zoomToItem = false } = {}) {
   grid.cancel();
   solo.cancel();
   selected = -1;
+  stage.setLight(null);
   zoomed = false;
   turntableOff = false;
   $('panel').hidden = true;
@@ -496,6 +522,7 @@ const toolbar = attachToolbar({
   onHelp: () => help.open(),
   onClearRolls: clearAllRolls,
   onToggleAnimations: toggleAnimations,
+  onToggleTheme: toggleTheme,
 });
 
 const view = createView({
@@ -546,7 +573,11 @@ attachKeys({
   help: () => help.toggle(),
   dialogOpen: () => help.isOpen,
   walking: () => Boolean(walk?.active),
-  type: (digit) => (digit === 0 ? switchType(ALL_ID) : types[digit - 1] && switchType(types[digit - 1].id)),
+  type: (digit, shifted) => {
+    if (digit === 0) return shifted ? undefined : switchType(ALL_ID);
+    const type = types[(shifted ? 9 : 0) + digit - 1];
+    return type && switchType(type.id);
+  },
   step,
   regenerate: () => setSeed(randomSeed()),
   shortcut(letter, delta) {
@@ -555,6 +586,7 @@ attachKeys({
   },
   solo: toggleSolo,
   turntable: toggleTurntable,
+  theme: toggleTheme,
   escape,
   resetCamera: view.reset,
   fullscreen: view.fullscreen,
@@ -571,6 +603,7 @@ window.addEventListener('popstate', () => {
   const itemChanged = next.item !== state.item;
   Object.assign(state, next);
   applyMotion();
+  applyTheme();
   if (!stage) {
     generate();
     return;
@@ -606,16 +639,21 @@ if (stage) {
     applyTurntable();
   });
 
+  let wasGrowing = false;
   stage.renderer.setAnimationLoop((now) => {
     const growing = grid.tick(now);
     const growingSolo = solo.tick(now);
+    const anyGrowing = growing || growingSolo;
+    if (wasGrowing && !anyGrowing) syncLight();
+    wasGrowing = anyGrowing;
     if (walk?.tick(now)) stage.invalidate();
-    stage.frame(now, growing || growingSolo);
+    stage.frame(now, anyGrowing);
   });
 }
 
 if (unknownType) toast.show(`Unknown type "${unknownType}", showing ${pluralOf(registry.get('chair'))}`);
 reducedMotion.addEventListener('change', applyMotion);
 applyMotion();
+applyTheme();
 replaceUrl();
 generate();

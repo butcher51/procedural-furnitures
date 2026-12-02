@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createRng } from '../../src/core/rng.js';
-import { buildCarcass, buildFronts, carcassField, FRONT_DEFAULTS, frontPanel, handleContact, handleSlots, PANEL_SETBACK, panelFrameWidth, planHandles, solveFronts } from '../../src/core/fronts.js';
+import { buildCarcass, buildFronts, carcassField, FRONT_DEFAULTS, frontPanel, handleContact, handleFromParams, handleSlots, PANEL_SETBACK, panelFrameWidth, planHandles, SLIDING_DEFAULTS, solveFronts, solveSliding } from '../../src/core/fronts.js';
 import { buildHandle, handleTris, HANDLE_DEFAULTS, HANDLE_KINDS, normalizeHandle } from '../../src/core/handles.js';
 import { CABINET_STYLES, CABINET_TEMPLATES, cabinetCase, DESK_PLANS } from '../helpers/front-plans.js';
 
@@ -445,4 +445,169 @@ test('handleSlots: slab fronts keep the face plane, framed fronts recess handles
   const c = handleContact({ kind: 'bar', x: 0, y: 0.5, axis: 'y', length: 0.128, size: 0.012 }, {});
   assert.ok(near(c.y1 - c.y0, 0.128 - 0.0024) && near(c.x1 - c.x0, 0.0096));
   assert.ok(near(panelFrameWidth(door, 0.2), 0.1) && near(panelFrameWidth(door, 0.001), 0.01));
+});
+
+test('handleFromParams maps W9 params to hw, zero sizes falling back to the handle defaults', () => {
+  const hw = handleFromParams({
+    drawerHandle: 'bar', doorHandle: 'knob', knobDiameter: 0, barScale: 1.2, barProfile: 'square', projection: 0, cupWidth: 0,
+    cutoutWidth: 0, cutoutHeight: 0, lipFraction: 0, tabLength: 0, vPos: 'top', doorInset: 0.05, doorDrop: 0, extra: 1,
+  });
+  assert.deepStrictEqual(Object.keys(hw).filter((k) => hw[k] !== undefined).sort(), ['barProfile', 'barScale', 'doorInset', 'doorKind', 'kind', 'vPos']);
+  assert.deepStrictEqual([hw.kind, hw.doorKind, hw.barScale, hw.doorInset, hw.vPos], ['bar', 'knob', 1.2, 0.05, 'top']);
+  assert.equal('extra' in hw, false);
+  const normal = normalizeHandle(hw);
+  assert.equal(normal.knobDiameter, HANDLE_DEFAULTS.knobDiameter);
+  assert.equal(normal.doorDrop, HANDLE_DEFAULTS.doorDrop);
+});
+
+test('hw.doorY / hw.barMax: defaults and a doorY above every front reproduce today over every cabinet template', () => {
+  assert.deepStrictEqual([HANDLE_DEFAULTS.doorY, HANDLE_DEFAULTS.barMax], [null, 0.32]);
+  const kinds = ['knob', 'bar', 'cup', 'ring', 'tab', 'lip', 'cutout', 'groove'];
+  for (const id of Object.keys(CABINET_TEMPLATES)) {
+    for (const style of Object.keys(CABINET_STYLES)) {
+      const r = createRng(`doorY/${id}/${style}`);
+      for (let i = 0; i < 20; i++) {
+        const { plan, field, opts } = cabinetCase(id, style, r);
+        const layout = solveFronts(plan, field, opts);
+        const hw = { kind: kinds[i % kinds.length], doorKind: kinds[(i * 3) % kinds.length], barScale: 1 + (i % 3) * 0.5 };
+        const today = planHandles(layout, hw);
+        assert.deepStrictEqual(planHandles(layout, { ...hw, doorY: null, barMax: 0.32 }), today, `${id}/${style}/${i}`);
+        assert.deepStrictEqual(planHandles(layout, { ...hw, doorY: field.y1 + 0.01 }), today, `${id}/${style}/${i}: doorY above`);
+      }
+    }
+  }
+});
+
+test('hw.doorY: doors below keep the top rule, spanning doors centre on doorY, doors above put the handle at y0 + doorDrop', () => {
+  const hw = { kind: 'knob', doorDrop: 0.08, doorY: 1.05 };
+  const below = handleSlots(front('door', -0.3, 0, 0.1, 0.8), hw)[0];
+  assert.ok(near(below.y, 0.8 - 0.08));
+  const tall = handleSlots(front('door', -0.3, 0, 0.1, 2.0), hw)[0];
+  assert.ok(near(tall.y, 1.05));
+  const above = handleSlots(front('door', -0.3, 0, 1.6, 2.1), hw)[0];
+  assert.ok(near(above.y, 1.6 + 0.08));
+  const edge = handleSlots(front('door', -0.3, 0, 0.1, 1.06), hw)[0];
+  assert.ok(edge.y <= 1.06 - 0.008 - edge.size / 2 + 1e-9, 'clamped inside the door');
+  const bar = { kind: 'bar', barScale: 2, doorDrop: 0.08, doorY: 1.05 };
+  const tallBar = handleSlots(front('door', -0.3, 0, 0.1, 2.0), bar)[0];
+  assert.deepStrictEqual([tallBar.axis, tallBar.length], ['y', 0.32]);
+  assert.ok(near(tallBar.y, 1.05));
+  const aboveBar = handleSlots(front('door', -0.3, 0, 1.6, 2.1), bar)[0];
+  assert.ok(near(aboveBar.y - aboveBar.length / 2, 1.6 + 0.08), 'bar bottom end at y0 + doorDrop');
+  const aboveLip = handleSlots(front('door', -0.3, 0, 1.6, 2.1), { ...bar, kind: 'lip' })[0];
+  assert.ok(near(aboveLip.y - aboveLip.length / 2, 1.6 + 0.08));
+  const shortAbove = handleSlots(front('door', -0.3, 0, 1.7, 1.95), hw)[0];
+  assert.ok(near(shortAbove.y, 1.7 + 0.08));
+});
+
+test('hw.barMax: long bar pulls on tall doors, still fitted to the door and snapped to 32 mm', () => {
+  const long = handleSlots(front('door', -0.3, 0, 0.1, 2.0), { kind: 'bar', barScale: 1, barMax: 0.64, doorY: 1.05 })[0];
+  assert.ok(near(long.length, 0.64));
+  assert.ok(near(long.y, 1.05));
+  const capped = handleSlots(front('door', -0.3, 0, 0.1, 0.9), { kind: 'bar', barScale: 2, barMax: 0.64 })[0];
+  assert.ok(capped.length <= 0.6 * 0.8 + 1e-9 && near((capped.length / 0.032) % 1, 0, 1e-6));
+  const drawer = { kind: 'bar', barScale: 3 };
+  assert.ok(near(handleSlots(front('drawer', -0.45, 0.45, 0.5, 0.7), { ...drawer, barMax: 0.64 })[0].length, 0.64));
+  assert.ok(near(handleSlots(front('drawer', -0.45, 0.45, 0.5, 0.7), drawer)[0].length, 0.32));
+});
+
+test('buildFronts frontMats: overrides one front, missing fields and null keep the shared materials', () => {
+  const layout = solveFronts({ split: 'x', children: [{ leaf: 'doors', hinge: 'left' }, { leaf: 'doors', hinge: 'right' }] }, { x0: -0.6, x1: 0.6, y0: 0.1, y1: 1.9, z: 0.3 });
+  const named = (name) => Object.assign(new THREE.MeshBasicMaterial(), { name });
+  const mats = { front: named('front'), insert: named('insert'), hardware: named('hardware'), carcass: named('carcass') };
+  const mirror = named('mirror');
+  const opts = { doorStyle: 'insert', doorFrameWidth: 0.06 };
+  const materialsOf = (part) => {
+    const found = new Set();
+    part.traverse((o) => { if (o.isMesh) found.add(o.material.name); });
+    return [...found].sort();
+  };
+  const plain = buildFronts(layout, opts, { kind: 'knob' }, mats);
+  const none = buildFronts(layout, { ...opts, frontMats: () => null }, { kind: 'knob' }, mats);
+  assert.deepStrictEqual(none.map(materialsOf), plain.map(materialsOf));
+  const insertOnly = buildFronts(layout, { ...opts, frontMats: (f, i) => (i === 1 ? { insert: mirror } : null) }, { kind: 'knob' }, mats);
+  assert.deepStrictEqual(materialsOf(insertOnly[0]), ['front', 'insert']);
+  assert.deepStrictEqual(materialsOf(insertOnly[1]), ['front', 'mirror']);
+  const slab = buildFronts(layout, { frontMats: (f, i) => (i === 0 ? { front: mirror } : null) }, { kind: 'knob' }, mats);
+  assert.deepStrictEqual(materialsOf(slab[0]), ['mirror']);
+  assert.deepStrictEqual(materialsOf(slab[1]), ['front']);
+  assert.deepStrictEqual(slab.slice(2).map(materialsOf), [['hardware'], ['hardware'], ['carcass']]);
+});
+
+test('solveSliding: panels cover the field, overlap by overlap, alternate tracks, never collide on a track', () => {
+  const field = { x0: -0.95, x1: 0.95, y0: 0.1, y1: 2.1, z: 0.3 };
+  for (const count of [2, 3]) {
+    const closed = solveSliding(field, { count, overlap: 0.04, trackGap: 0.008, thickness: 0.02 });
+    const { fronts } = closed;
+    assert.equal(fronts.length, count);
+    assert.deepStrictEqual(fronts.map((f) => f.track), count === 2 ? ['back', 'front'] : ['back', 'front', 'back']);
+    const pw = (1.9 + (count - 1) * 0.04) / count;
+    for (const f of fronts) {
+      assert.ok(near(f.x1 - f.x0, pw) && near(f.y0, 0.1) && near(f.y1, 2.1) && near(f.z1 - f.z0, 0.02));
+      assert.deepStrictEqual([f.kind, f.sliding, f.offset], ['door', true, 0]);
+      assert.ok(near(f.z1, f.track === 'front' ? 0.3 : 0.3 - 0.028));
+    }
+    assert.ok(near(fronts[0].x0, field.x0) && near(fronts[count - 1].x1, field.x1));
+    for (let i = 1; i < count; i++) assert.ok(near(fronts[i - 1].x1 - fronts[i].x0, 0.04));
+    assert.equal(closed.reveal, null);
+    assert.deepStrictEqual(closed.closed, [{ x0: field.x0, x1: field.x1, y0: field.y0, y1: field.y1 }]);
+    assert.deepStrictEqual([closed.open, closed.members, closed.face], [[], [], 0.3]);
+    for (let index = 0; index < count; index++) {
+      for (const openDir of ['auto', 'left', 'right']) {
+        for (const open of [0.25, 0.5, 1]) {
+          const layout = solveSliding(field, { count, overlap: 0.04, open, openIndex: index, openDir });
+          for (const f of layout.fronts) assert.ok(f.x0 >= field.x0 - 1e-9 && f.x1 <= field.x1 + 1e-9, 'inside the field');
+          for (const a of layout.fronts) {
+            for (const b of layout.fronts) {
+              if (a !== b && a.track === b.track) assert.ok(a.x1 <= b.x0 + 1e-9 || b.x1 <= a.x0 + 1e-9, 'same-track panels disjoint');
+            }
+          }
+          const moved = layout.fronts[index];
+          assert.ok(Math.abs(moved.offset) > 0 && layout.fronts.every((f, i) => i === index || f.offset === 0));
+        }
+      }
+    }
+  }
+});
+
+test('solveSliding: open slides a panel by open * (room - clearance) and returns the revealed range', () => {
+  const field = { x0: -0.8, x1: 0.8, y0: 0.1, y1: 2.0, z: 0.3 };
+  const pw = (1.6 + 0.03) / 2;
+  const half = solveSliding(field, { open: 0.5, openIndex: 0 });
+  assert.ok(near(half.fronts[0].offset, 0.5 * (pw - 0.03 - SLIDING_DEFAULTS.clearance)));
+  assert.ok(near(half.reveal.x0, field.x0) && near(half.reveal.x1, half.fronts[0].x0));
+  assert.deepStrictEqual(half.closed.map((r) => [r.x0, r.x1]), [[half.reveal.x1, field.x1]]);
+  const full = solveSliding(field, { open: 1, openIndex: 1 });
+  assert.ok(near(full.fronts[1].x0, field.x0 + SLIDING_DEFAULTS.clearance) && full.fronts[1].offset < 0);
+  assert.ok(near(full.reveal.x1, field.x1) && near(full.reveal.x0, full.fronts[1].x1));
+  const wide = { ...field, x0: -1.2, x1: 1.2 };
+  const pw3 = (2.4 + 2 * 0.03) / 3;
+  const middle = solveSliding(wide, { count: 3, open: 1, openIndex: 1, openDir: 'right' });
+  assert.ok(near(middle.fronts[1].offset, pw3 - 0.03 - SLIDING_DEFAULTS.clearance));
+  assert.ok(near(middle.reveal.x0, middle.fronts[0].x1) && near(middle.reveal.x1, middle.fronts[1].x0));
+  assert.equal(middle.closed.length, 2);
+  const edge = solveSliding(wide, { count: 3, open: 1, openIndex: 0 });
+  assert.ok(near(edge.fronts[0].x1, edge.fronts[2].x0 - SLIDING_DEFAULTS.clearance), 'stops before the same-track panel');
+  assert.equal(solveSliding(wide, { count: 3, open: 0.02, openIndex: 1 }).reveal, null, 'middle panel still inside the overlap');
+});
+
+test('solveSliding: pulls sit on the leading (outer) edge of each panel, away from the panel in front', () => {
+  const field = { x0: -1.2, x1: 1.2, y0: 0.1, y1: 2.1, z: 0.3 };
+  const hw = { kind: 'cutout', doorY: 1.05 };
+  const two = solveSliding({ ...field, x0: -0.8, x1: 0.8 });
+  assert.deepStrictEqual(two.fronts.map((f) => f.hinge), ['right', 'left']);
+  const [left, right] = planHandles(two, hw);
+  assert.ok(left.x < two.fronts[1].x0 - 0.02 && left.x < two.fronts[0].x0 + 0.1);
+  assert.ok(right.x > two.fronts[1].x1 - 0.1 && near(right.y, 1.05));
+  const three = solveSliding(field, { count: 3 });
+  assert.deepStrictEqual(three.fronts.map((f) => f.hinge), ['right', 'right', 'left']);
+  assert.deepStrictEqual(solveSliding(field, { count: 3, openDir: 'left' }).fronts.map((f) => f.hinge), ['right', 'left', 'left']);
+  const slots = planHandles(three, hw);
+  for (const slot of slots) {
+    const own = three.fronts[slot.front];
+    const covering = three.fronts.filter((f) => f.track === 'front' && f !== own && own.track === 'back');
+    for (const f of covering) assert.ok(slot.x < f.x0 || slot.x > f.x1, 'pull not hidden behind a front-track panel');
+  }
+  const parts = buildFronts(three, { opening: { x0: -1.2, x1: 1.2, y0: 0.1, y1: 2.1 } }, hw, { front: mat, carcass: mat });
+  assert.ok(parts.length >= 4);
 });

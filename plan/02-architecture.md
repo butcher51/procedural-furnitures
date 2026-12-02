@@ -23,7 +23,9 @@ src/
     geometry.js         edgeRadius, puffy, strut, tube, extrudeUp, superellipseShape,
                         roundedDiscGeometry, bentBandGeometry, normalizeUVs, lathe helpers
     supports.js         legAnchors, buildLegs, buildCurvyLegs, pedestal, runners, trestle
-    fronts.js           drawers, doors, handles (wave 2)
+    fronts.js           drawers, doors, handles (wave 2); doorY / barMax, frontMats, solveSliding (wave 3)
+    casework.js         buildCaseBase: legs, frameLegs, plinth, skirt, bun, panelEnds (wave 3, from cabinet)
+    roles.js            role keys → materials, foldRoles (wave 3, from cabinet)
     soft.js             pillow, drapeSheet (soft goods, wave 2)
     fill.js             decor vocabulary: paintVertices, bookGeometry, DECOR, layoutShelfContents, buildDecor (wave 2)
     merge.js            mergeByMaterial (vertex-colour rule), disposeObject
@@ -78,6 +80,11 @@ export default {
 | `build(params, kit)` | Pure. Returns an array of `Object3D` parts in item space: y-up, standing on y = 0, front faces +z, centred on x/z. Build may derive detail from a seed that is a param owned by a group (a shelf's `fillSeed` layout, a duvet's `wrinkleSeed`, a pattern's `seed`): same params, same geometry. |
 | `surfaces(params)` | Optional, pure. The `Surface` records (`{ id, x0, x1, y, clear, zBack, zFront, back }`, item space) the type puts decor on. When present, the invariant sweep runs `decorSupported` and `decorInside` over the `buildDecor` meshes. |
 | `describe(params)` | Returns `{ sections: [{ group, rows: [[label, value]] }], swatches: [hex] }`. Rows are grouped so the panel can put a re-roll button on each section. |
+| `kinds` / `cycled` | Optional, at most one extra cycled group per type (W1, V8). `kinds: { id: w }` = group `kind` with fixed weights (cabinet, plant, rug); `cycled: { id, byStyle: { [style]: { [value]: w } } }` = a cycled group whose weights depend on the style (wardrobe `look`). Never both. Rolled with `rollCycle(g, id, weights)`; `core/item.js` exposes `cycledGroup(def) → { id, byStyle, tables, weightsFor(params) } \| null` for tests and the app. |
+| `balance(params)` | Optional, pure (V3): `{ x, z }`, the analytic centre of mass in item space from a mass table in the generator. When present, the `stable` invariant tests it instead of the bbox centre. The type's unit test checks it moves toward a part whose mass grows. |
+| `lightSources(params)` | Optional, pure (V3): `[{ x, y, z, color, strength, range }]` in item space (bulb centre, hex, relative strength 0–1, `PointLight.distance` in m). The app uses the first entry of the selected item only (see Lighting). |
+| `view` | Optional (V3): `{ soloElevation }` in degrees above the horizon, used only by `frameObject` in solo view (default ≈ 24°; rug 50). |
+| `mixWeight` | Share of the All view (V14); one number per type. |
 
 `kit` bundles `core/*` and the materials made for these params. The app calls:
 
@@ -141,10 +148,33 @@ single item. The rest of the grid is not regenerated.
 
 | Metric | Budget |
 |---|---|
-| Draw calls (meshes after merge) | ≤ 4 (≤ 6 for items with emissive or glass) |
+| Draw calls (meshes after merge) | ≤ 4 ordinary roles; an item with an `emissive` role may add exactly one: ≤ 5 (V2). The 6th slot (glass) is reserved and unused in wave 3 |
 | Triangles | ≤ 6k (chairs today: measure and record in P0) |
 | Build time | ≤ 4 ms median in a browser |
 | Textures | 64×64 canvas, shared per pattern+palette key (add a cache, since today each item makes its own) |
+
+Material roles: at most 4 ordinary roles per item plus at most one `emissive` role (`materials.emissive`), which is
+never folded into another role. A translucent shade glows through `withGlow` on its own ordinary role (no extra draw).
+Mirrors (`materials.mirror`) are an ordinary role. Rug materials go through `asFloorLayer` (polygon offset).
+
+R3a (V7): parts that are the silhouette may use more samples than R3's 4–12 cylinder sides: floor outlines (circle /
+ellipse 40, stadium 36, pebble 56), lamp shades and discs ⌀ ≥ 0.30 16 sides, pleated shells `2·count` (count ≤ 18),
+fluted pots `4·count` ≤ 48, pleated pots `2·count` ≤ 24, squircle pots 16. The 6k triangle budget is unchanged.
+
+## Lighting and glow (wave 3, V2)
+
+- Build adds no lights. The app keeps **one** `PointLight` (`castShadow = false`, finite `distance`, `decay` 2) from boot,
+  intensity 0. On selection it moves to the selected item's first `lightSources` entry (item matrix × local point) and
+  takes its colour and strength; deselection sets intensity 0. Lights are never added or removed at runtime, because
+  three.js recompiles every program when the light count changes.
+- The app scales `emissiveIntensity = userData.glow × themeGlow` over every material with `userData.glow` (one traversal,
+  no rebuild). Day theme: `themeGlow = 1`. Params never read the theme (V11).
+- The colour-calm scan includes non-black `material.emissive`.
+
+## Walk mode collision (7.3)
+
+No `walkable` flag (V3). When FPV collision lands, items whose merged bbox height is ≤ 0.08 m are walk-through (rugs at
+≤ 0.07 m, later doormats); everything taller collides.
 
 ## Open technical questions
 

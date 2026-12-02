@@ -39,6 +39,7 @@ function materialColours(object) {
   object.traverse((node) => {
     for (const m of node.material ? [node.material].flat() : []) {
       if (m.color) out.push([`material ${m.name || m.type}`, `#${m.color.getHexString()}`]);
+      if (m.emissive && m.emissive.getHex() !== 0) out.push([`emissive ${m.name || m.type}`, `#${m.emissive.getHexString()}`]);
       for (const hex of m.userData?.pattern?.colors ?? []) out.push([`pattern ${m.userData.pattern.kind}`, hex]);
       if (m.vertexColors) for (const hex of vertexColours(node.geometry)) out.push([`vertex colour (${m.userData?.role ?? m.type})`, hex]);
     }
@@ -70,6 +71,15 @@ test('loudColours reads vertex colours of vertex-colour materials as sRGB hex', 
   assert.deepEqual(loudColours({ params: {}, object: decor }), ['vertex colour (decor) #4dcb51 is not calm']);
   const plain = new THREE.Mesh(geometry, createMaterials().solid('#8a6f5a'));
   assert.deepEqual(loudColours({ params: {}, object: plain }), []);
+});
+
+test('loudColours checks emissive colours and ignores unset emissive', () => {
+  const glowing = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#8a6f5a', emissive: '#4dcb51' }));
+  assert.deepEqual(loudColours({ params: {}, object: glowing }), ['emissive MeshStandardMaterial #4dcb51 is not calm']);
+  const warm = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#8a6f5a', emissive: '#e8d2a8' }));
+  assert.deepEqual(loudColours({ params: {}, object: warm }), []);
+  const unlit = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: '#8a6f5a' }));
+  assert.deepEqual(loudColours({ params: {}, object: unlit }), []);
 });
 
 for (const definition of registry.list()) {

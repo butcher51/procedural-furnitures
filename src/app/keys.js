@@ -31,8 +31,8 @@ export function attachKeys(handlers) {
     const key = e.key.toLowerCase();
 
     const digit = /^Digit([0-9])$/.exec(e.code);
-    if (digit && !e.shiftKey) {
-      handlers.type(Number(digit[1]));
+    if (digit) {
+      handlers.type(Number(digit[1]), e.shiftKey);
       return;
     }
 
@@ -69,6 +69,9 @@ export function attachKeys(handlers) {
         break;
       case 'f':
         handlers.fullscreen();
+        break;
+      case 't':
+        handlers.theme();
         break;
       case 'p':
         handlers.screenshot();

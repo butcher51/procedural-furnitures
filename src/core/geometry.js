@@ -45,10 +45,28 @@ export function normalizeUVs(geometry, size) {
   return geometry;
 }
 
+const SIDE_WALL_TIE = 1e-6;
+
+const sideWallUVs = (vertices, indices, axis) =>
+  indices.map((index) => new THREE.Vector2(vertices[index * 3 + axis], 1 - vertices[index * 3 + 2]));
+
+export const stableUVGenerator = {
+  generateTopUV(geometry, vertices, ...indices) {
+    return indices.map((index) => new THREE.Vector2(vertices[index * 3], vertices[index * 3 + 1]));
+  },
+  generateSideWallUV(geometry, vertices, ...indices) {
+    const [a, b] = indices;
+    const rise = Math.abs(vertices[a * 3 + 1] - vertices[b * 3 + 1]);
+    const run = Math.abs(vertices[a * 3] - vertices[b * 3]);
+    return sideWallUVs(vertices, indices, rise < run - SIDE_WALL_TIE ? 0 : 1);
+  },
+};
+
 // Extrude a 2D outline (x, -z in plan) upwards into a slab with beveled edges,
 // sitting on y = 0.
 export function extrudeUp(shape, height, bevel) {
   const geo = new THREE.ExtrudeGeometry(shape, {
+    UVGenerator: stableUVGenerator,
     depth: Math.max(height - bevel * 2, 0.001),
     bevelEnabled: true,
     bevelThickness: bevel,
@@ -157,6 +175,7 @@ export function extrudeProfile(outline, thickness, bevel, plane = 'side') {
   const shape = outline instanceof THREE.Shape ? outline : new THREE.Shape(outline);
   const depth = Math.max(thickness - bevel * 2, 0.001);
   const geo = new THREE.ExtrudeGeometry(shape, {
+    UVGenerator: stableUVGenerator,
     depth,
     bevelEnabled: bevel > 0,
     bevelThickness: bevel,
@@ -189,6 +208,18 @@ export function endPanelShape(width, height, { cut = 'none', cutWidth = 0, cutHe
     pts.push(new THREE.Vector2(cw, 0));
   }
   pts.push(new THREE.Vector2(hw, 0), new THREE.Vector2(hw, height), new THREE.Vector2(-hw, height));
+  return new THREE.Shape(pts);
+}
+
+export function archTopShape(width, height, rise, steps = 6) {
+  const hw = width / 2;
+  const shoulder = height - rise;
+  const pts = [new THREE.Vector2(-hw, 0), new THREE.Vector2(hw, 0), new THREE.Vector2(hw, shoulder)];
+  for (let i = 1; i < steps; i++) {
+    const a = (i / steps) * Math.PI;
+    pts.push(new THREE.Vector2(Math.cos(a) * hw, shoulder + Math.sin(a) * rise));
+  }
+  pts.push(new THREE.Vector2(-hw, shoulder));
   return new THREE.Shape(pts);
 }
 

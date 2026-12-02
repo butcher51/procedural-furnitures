@@ -8,23 +8,34 @@ import { colourIsCalm, fabricColor, paintColor } from '../../src/core/palette.js
 import { createRng } from '../../src/core/rng.js';
 import { WOODS } from '../../src/core/color.js';
 import {
+  ORNAMENT_MOTIFS,
+  ORNAMENT_SHAPES,
+  PATTERN_KIND_CAP,
   PATTERN_KINDS,
   PATTERN_KINDS_SPEC,
+  RESERVED_PATTERN_KINDS,
   WOOD_GRAINS,
   autoGrainAxis,
   grainAlong,
   injectPattern,
   normalizePattern,
+  packOrnament,
   patternColours,
   patternProgramKey,
+  patternUniforms,
 } from '../../src/core/patterns.js';
+import { hashString } from '../../src/core/rng.js';
+import { ornamentColourIndex } from '../helpers/ornament-mirror.js';
 
 const kit = createKit();
 const grainOf = (mesh, i = 0) => new THREE.Vector3().fromBufferAttribute(mesh.geometry.attributes.grain, i);
 const near = (a, b, eps = 1e-6) => a.distanceTo(b) < eps;
 
-test('the first wave covers wood, dots, floral and the calm variations', () => {
-  assert.deepEqual(PATTERN_KINDS, ['wood', 'dots', 'floral', 'gingham', 'ticking', 'herringbone', 'terrazzo', 'linen']);
+test('kinds: wood, dots, floral, the calm variations, then ornament as kind 9 under the cap of 10 with cane reserved', () => {
+  assert.deepEqual(PATTERN_KINDS, ['wood', 'dots', 'floral', 'gingham', 'ticking', 'herringbone', 'terrazzo', 'linen', 'ornament']);
+  assert.deepEqual(RESERVED_PATTERN_KINDS, ['cane']);
+  assert.equal(PATTERN_KIND_CAP, 10);
+  assert.ok(PATTERN_KINDS.length + RESERVED_PATTERN_KINDS.length <= PATTERN_KIND_CAP);
 });
 
 test('pattern() builds a flat-shaded standard material with JSON spec and uniforms, no WebGL needed', () => {
@@ -212,4 +223,118 @@ test('linen and boucle stay close to the base colour by default', () => {
   assert.equal(p.strength, 0.4);
   const l = (hex) => new THREE.Color(hex).getHSL({}).l;
   for (const c of p.colors.slice(1)) assert.ok(Math.abs(l(c) - l(p.colors[0])) <= 0.05, c);
+});
+
+const injected = (kind) =>
+  injectPattern({ uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }, kind, {});
+
+test('the eight wave-2 kinds keep identical GLSL, uniforms and program keys', () => {
+  const glsl = { wood: 's1eavx', dots: '199ubnt', floral: 'co528a', gingham: 'nzk5p8', ticking: 'mvbpab', herringbone: '1pg3u7r', terrazzo: '1s4m0u9', linen: 'txkgqe' };
+  for (const [kind, hash] of Object.entries(glsl)) {
+    const shader = injected(kind);
+    assert.equal(hashString(`${shader.vertexShader}\n${shader.fragmentShader}`).toString(36), hash, kind);
+    assert.doesNotMatch(shader.fragmentShader, /uPatQ|uPatR/, kind);
+    assert.deepEqual(Object.keys(patternUniforms(normalizePattern({ kind, colors: ['#c8b89a'] }))), ['uPatA', 'uPatB', 'uPatC', 'uPatD', 'uPatP', 'uPatSeed'], kind);
+    assert.equal(patternProgramKey(kind), `pattern-${kind}-1`);
+  }
+});
+
+test('ornament: one program, extra uPatQ / uPatR declared only in its own GLSL', () => {
+  const a = kit.materials.pattern({ kind: 'ornament', colors: ['#b8a58a'], motif: 'medallion', seed: 1 });
+  const b = kit.materials.pattern({ kind: 'ornament', colors: ['#5b6b80'], motif: 'stripes', seed: 2 });
+  assert.equal(a.customProgramCacheKey(), 'pattern-ornament-1');
+  assert.equal(a.customProgramCacheKey(), b.customProgramCacheKey());
+  assert.deepEqual(Object.keys(a.userData.uniforms), ['uPatA', 'uPatB', 'uPatC', 'uPatD', 'uPatP', 'uPatSeed', 'uPatQ', 'uPatR']);
+  const shader = injected('ornament');
+  assert.equal(shader.fragmentShader.match(/uniform vec4 uPatQ;/g).length, 1);
+  assert.equal(shader.fragmentShader.match(/uniform vec4 uPatR;/g).length, 1);
+});
+
+test('ornament normalisation: defaults, clamps, enum fallbacks, scale on lengths only, packed enums', () => {
+  const d = normalizePattern({ kind: 'ornament', colors: ['#b8a58a'] });
+  assert.equal(d.colors.length, 4);
+  assert.equal(new Set(d.colors).size, 4);
+  assert.deepEqual(
+    { motif: d.motif, spacing: d.spacing, width: d.width, steps: d.steps, nested: d.nested, axis: d.axis, irregular: d.irregular, abrash: d.abrash, pile: d.pile, radius: d.radius, repeat: d.repeat, corners: d.corners, shape: d.shape, fieldX: d.fieldX, fieldZ: d.fieldZ },
+    { motif: 'plain', spacing: 0.3, width: 0.12, steps: 0, nested: 1, axis: 'x', irregular: 0, abrash: 0, pile: 0, radius: 0.3, repeat: 1, corners: false, shape: 'lozenge', fieldX: 0.8, fieldZ: 0.55 },
+  );
+  const c = normalizePattern({ kind: 'ornament', colors: ['#b8a58a'], motif: 'paisley', shape: 'hex', axis: 'y', spacing: 5, width: 0, steps: 12, nested: -1, irregular: 3, abrash: 1, pile: 2, radius: 9, repeat: 7, fieldX: 0, fieldZ: 4, corners: 'yes' });
+  assert.deepEqual(
+    [c.motif, c.shape, c.axis, c.spacing, c.width, c.steps, c.nested, c.irregular, c.abrash, c.pile, c.radius, c.repeat, c.fieldX, c.fieldZ, c.corners],
+    ['plain', 'lozenge', 'x', 1, 0.02, 8, 0, 1, 0.4, 1, 1.2, 4, 0.1, 1.5, false],
+  );
+  const s = patternUniforms(normalizePattern({ kind: 'ornament', colors: ['#b8a58a'], motif: 'rings', shape: 'stepped', axis: 'z', corners: true, scale: 2, spacing: 0.2, width: 0.4, steps: 3.4, nested: 2.6, radius: 0.25, repeat: 2.6, fieldX: 1, fieldZ: 0.5, irregular: 0.5, abrash: 0.2, pile: 0.3 }));
+  const close = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 1e-9);
+  assert.ok(close(s.uPatP.value.toArray(), [0.4, 0.4, 3, 3]));
+  assert.ok(close(s.uPatQ.value.toArray(), [0.5, 0.2, 0.3, 0.5]));
+  assert.ok(close(s.uPatR.value.toArray(), [3, 2, 1, 4 + 5 * 2 + 15 + 30]));
+  for (const [m, motif] of ORNAMENT_MOTIFS.entries()) {
+    for (const [k, shape] of ORNAMENT_SHAPES.entries()) {
+      for (const axis of ['x', 'z']) {
+        for (const corners of [false, true]) {
+          const packed = packOrnament({ motif, shape, axis, corners });
+          assert.deepEqual([packed % 5, Math.floor(packed / 5) % 3, Math.floor(packed / 15) % 2, Math.floor(packed / 30)], [m, k, axis === 'z' ? 1 : 0, corners ? 1 : 0]);
+        }
+      }
+    }
+  }
+});
+
+test('ornament layout is mirror-symmetric: colour at (x, z) = (-x, z) = (x, -z), and the GLSL layout reads only |p|', () => {
+  const variants = [
+    { motif: 'stripes', spacing: 0.18, width: 0.4 },
+    { motif: 'stripes', spacing: 0.3, width: 0.25, axis: 'z' },
+    { motif: 'diamond', spacing: 0.3, width: 0.12, nested: 0 },
+    { motif: 'diamond', spacing: 0.26, width: 0.1, nested: 3 },
+    { motif: 'diamond', spacing: 0.32, width: 0.1, nested: 2, steps: 4 },
+    { motif: 'diamond', spacing: 0.32, width: 0.1, nested: 2, steps: 3 },
+    { motif: 'medallion', radius: 0.32, nested: 2, shape: 'lozenge', corners: true, fieldX: 0.9, fieldZ: 0.6 },
+    { motif: 'medallion', radius: 0.3, nested: 3, shape: 'round', fieldX: 0.8, fieldZ: 0.55 },
+    { motif: 'medallion', radius: 0.28, nested: 1, shape: 'stepped', steps: 5, corners: true, fieldX: 0.9, fieldZ: 0.6 },
+    { motif: 'medallion', radius: 0.2, nested: 2, shape: 'lozenge', repeat: 3, fieldX: 1.1, fieldZ: 0.3 },
+    { motif: 'medallion', radius: 0.2, nested: 2, shape: 'stepped', repeat: 2, fieldX: 1.1, fieldZ: 0.3 },
+    { motif: 'rings', spacing: 0.15, width: 0.5, fieldX: 0.9, fieldZ: 0.9 },
+    { motif: 'rings', spacing: 0.12, width: 0.4, fieldX: 1.0, fieldZ: 0.6 },
+  ];
+  const r = createRng('ornament-symmetry');
+  for (const v of variants) {
+    const p = normalizePattern({ kind: 'ornament', colors: ['#b8a58a'], seed: 'abc', ...v });
+    const seen = new Set();
+    for (let i = 0; i < 600; i++) {
+      const [x, z] = [r.range(-1.4, 1.4), r.range(-1.4, 1.4)];
+      const c = ornamentColourIndex(p, x, z);
+      seen.add(c);
+      assert.equal(ornamentColourIndex(p, -x, z), c, `${JSON.stringify(v)} at ${x}, ${z}`);
+      assert.equal(ornamentColourIndex(p, x, -z), c, `${JSON.stringify(v)} at ${x}, ${z}`);
+    }
+    assert.ok(seen.size >= 2, JSON.stringify(v));
+  }
+  const body = injected('ornament').fragmentShader.split('vec3 patPlane(vec2 p, float px) {').pop();
+  assert.match(body, /^\s*vec2 q = abs\(p\);/);
+  const layout = body.split('vec2 q = abs(p);')[1].split('float abrash')[0];
+  for (const call of layout.match(/\born[A-Z]\w*\([^,)]*/g)) assert.match(call, /\(q$/, call);
+  assert.doesNotMatch(layout, /[^\w.]p[^\w]/);
+});
+
+test('ornament motifs land where the rug spec puts them', () => {
+  const at = (spec, x, z) => ornamentColourIndex(normalizePattern({ kind: 'ornament', colors: ['#b8a58a'], ...spec }), x, z);
+  const persian = { motif: 'medallion', radius: 0.32, nested: 2, corners: true, fieldX: 0.9, fieldZ: 0.6 };
+  assert.equal(at(persian, 0.46, 0), 1);
+  assert.equal(at(persian, 0, 0.3), 1);
+  assert.equal(at(persian, 0, 0), 3);
+  assert.equal(at(persian, 0.6, 0.45), 0);
+  assert.equal(at(persian, 0.9, 0.43), 2);
+  assert.equal(at(persian, -0.9, -0.47), 3);
+  assert.equal(at({ ...persian, corners: false }, 0.9, 0.43), 0);
+  const runner = { motif: 'medallion', radius: 0.2, nested: 0, repeat: 3, fieldX: 1.1, fieldZ: 0.3 };
+  for (const x of [(-2 * 1.1) / 3, 0, (2 * 1.1) / 3]) assert.equal(at(runner, x, 0), 1);
+  assert.equal(at(runner, 1.1 / 3, 0), 0);
+  assert.equal(at({ motif: 'plain' }, 0.3, 0.2), 0);
+  assert.equal(at({ motif: 'stripes', spacing: 0.2, width: 0.4 }, 0.1, 0.33), 1);
+  assert.equal(at({ motif: 'stripes', spacing: 0.2, width: 0.4, axis: 'z' }, 0.33, 0.1), 1);
+  assert.equal(at({ motif: 'diamond', spacing: 0.3, width: 0.1, nested: 0 }, 0.075, 0.075), 1);
+  assert.equal(at({ motif: 'diamond', spacing: 0.3, width: 0.1, nested: 1 }, 0, 0), 2);
+  assert.equal(at({ motif: 'rings', spacing: 0.15, width: 0.5, fieldX: 0.9, fieldZ: 0.9 }, 0.02, 0), 1);
+  assert.equal(at({ motif: 'rings', spacing: 0.15, width: 0.5, fieldX: 0.9, fieldZ: 0.9 }, 0.17, 0), 2);
+  assert.equal(at({ motif: 'rings', spacing: 0.15, width: 0.5, fieldX: 1.2, fieldZ: 0.6 }, 0.55, 0.02), 1);
 });

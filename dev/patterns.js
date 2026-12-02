@@ -5,7 +5,7 @@ import { groupParts, mergeByMaterial } from '../src/core/merge.js';
 import { muted, PAINTS } from '../src/core/palette.js';
 import { STONE_TONES, WOODS, hsl } from '../src/core/color.js';
 import { canvasPatternTexture } from '../src/core/materials.js';
-import { grainAlong, PATTERN_KINDS } from '../src/core/patterns.js';
+import { grainAlong, ORNAMENT_MOTIFS, PATTERN_KINDS } from '../src/core/patterns.js';
 import { buildItem, generateItem } from '../src/core/item.js';
 import * as registry from '../src/furniture/registry.js';
 
@@ -41,8 +41,82 @@ const ROWS = [
   { label: 'terrazzo', note: 'white marble, terracotta chips', shapes: 'stone', spec: { kind: 'terrazzo', colors: [stone('white marble'), paint('terracotta'), paint('sage')], size: 0.018, density: 0.5 } },
   { label: 'linen', note: 'oatmeal', spec: { kind: 'linen', colors: [paint('putty')] } },
   { label: 'boucle', note: 'cream', spec: { kind: 'linen', colors: [paint('cream')], texture: 'boucle', thread: 0.004, strength: 0.6 } },
+  {
+    label: 'ornament medallion',
+    note: 'persian 2.3 x 1.6, lozenge, nested 2, corners, abrash; border plain navy',
+    shapes: 'rug',
+    rug: { hx: 1.15, hz: 0.8, border: 0.22 },
+    spec: { kind: 'ornament', motif: 'medallion', colors: [paint('oxblood'), paint('cream'), paint('navy'), paint('ochre')], radius: 0.36, nested: 2, width: 0.12, corners: true, abrash: 0.18, pile: 0.3, seed: 'persian' },
+    border: { kind: 'ornament', motif: 'plain', colors: [paint('navy')], abrash: 0.15, pile: 0.3, seed: 'persian' },
+  },
+  {
+    label: 'ornament medallion x3',
+    note: 'runner 2.6 x 0.8, stepped, steps 4',
+    shapes: 'rug',
+    rug: { hx: 1.3, hz: 0.4, border: 0.1 },
+    spec: { kind: 'ornament', motif: 'medallion', colors: [paint('navy'), paint('cream'), paint('terracotta'), paint('ochre')], radius: 0.2, repeat: 3, shape: 'stepped', steps: 4, nested: 1, width: 0.16, abrash: 0.1, seed: 'runner' },
+    border: { kind: 'ornament', motif: 'plain', colors: [paint('oxblood')], abrash: 0.1, seed: 'runner' },
+  },
+  {
+    label: 'ornament diamond stepped',
+    note: 'kilim, spacing 32 cm, steps 4, nested 2',
+    shapes: 'rug',
+    rug: { hx: 1.15, hz: 0.8, border: 0 },
+    spec: { kind: 'ornament', motif: 'diamond', colors: [paint('terracotta'), paint('cream'), paint('charcoal'), paint('ochre')], spacing: 0.32, width: 0.1, steps: 4, nested: 2, abrash: 0.2, seed: 'kilim' },
+  },
+  {
+    label: 'ornament diamond trellis',
+    note: 'modern line trellis, 20 cm, nested 0',
+    shapes: 'rug',
+    rug: { hx: 1.15, hz: 0.8, border: 0 },
+    spec: { kind: 'ornament', motif: 'diamond', colors: [paint('putty'), paint('charcoal')], spacing: 0.2, width: 0.06, nested: 0, seed: 'trellis' },
+  },
+  {
+    label: 'ornament stripes rag',
+    note: 'irregular 0.8, period 30 cm, mirrored about x = 0',
+    shapes: 'rug',
+    rug: { hx: 1.15, hz: 0.8, border: 0 },
+    spec: { kind: 'ornament', motif: 'stripes', colors: [paint('cream'), paint('slate blue'), paint('terracotta'), paint('ochre')], spacing: 0.3, width: 0.4, irregular: 0.8, pile: 0.2, seed: 'rag' },
+  },
+  {
+    label: 'ornament rings',
+    note: 'round 1.8, rings 15 cm, width 0.5',
+    shapes: 'rug',
+    rug: { hx: 0.9, hz: 0.9, border: 0, round: true },
+    spec: { kind: 'ornament', motif: 'rings', colors: [paint('putty'), paint('sage'), paint('cream'), paint('charcoal')], spacing: 0.15, width: 0.5, seed: 'rings' },
+  },
+  { label: 'ornament harlequin', note: 'fabric shapes, 12 cm diamonds, nested 1', spec: { kind: 'ornament', motif: 'diamond', colors: [paint('cream'), paint('dusty rose'), paint('sage')], spacing: 0.12, width: 0.06, nested: 1 } },
   { label: 'canvas stripes (legacy)', note: 'chair texture path', surface: { color: paint('cream'), secondary: paint('slate blue'), pattern: 'stripes', scale: 4 } },
 ];
+
+const RUG_THICKNESS = 0.012;
+
+function rugShapes(mat, { hx, hz, border, round }, borderMat) {
+  const fieldX = hx - border;
+  const fieldZ = hz - border;
+  if (round) {
+    const disc = new THREE.Mesh(roundedDiscGeometry(hx, RUG_THICKNESS, RUG_THICKNESS * 0.4, 40), mat);
+    disc.position.y = RUG_THICKNESS / 2;
+    return [disc];
+  }
+  const field = puffy(2 * fieldX, RUG_THICKNESS, 2 * fieldZ, RUG_THICKNESS * 0.4, mat, 2);
+  field.position.y = RUG_THICKNESS / 2;
+  if (!border) return [field];
+  const y = RUG_THICKNESS / 2;
+  const bar = (a, b, width) => beam(a, b, width, RUG_THICKNESS, RUG_THICKNESS * 0.4, borderMat);
+  return [
+    field,
+    bar(V(-hx, y, hz - border / 2), V(hx, y, hz - border / 2), border),
+    bar(V(-hx, y, -hz + border / 2), V(hx, y, -hz + border / 2), border),
+    bar(V(-hx + border / 2, y, -fieldZ), V(-hx + border / 2, y, fieldZ), border),
+    bar(V(hx - border / 2, y, -fieldZ), V(hx - border / 2, y, fieldZ), border),
+  ];
+}
+
+function rugSpec(row) {
+  const { hx, hz, border } = row.rug;
+  return { fieldX: hx - border, fieldZ: hz - border, ...row.spec };
+}
 
 function fabricShapes(mat) {
   const box = puffy(0.4, 0.45, 0.4, 0.03, mat, 2);
@@ -88,10 +162,20 @@ function woodShapes(mat) {
 }
 
 function buildRow(row) {
+  if (row.shapes === 'rug') {
+    const borderMat = row.border ? kit.materials.pattern(row.border) : null;
+    return mergeByMaterial(groupParts(rugShapes(kit.materials.pattern(rugSpec(row)), row.rug, borderMat)));
+  }
   const mat = row.material ? row.material() : row.surface ? kit.materials.surface(row.surface) : kit.materials.pattern(row.spec);
   const parts = row.shapes === 'wood' ? woodShapes(mat) : row.shapes === 'stone' ? stoneShapes(mat) : fabricShapes(mat);
   return mergeByMaterial(groupParts(parts));
 }
+
+const RUG_VIEWS = [
+  { distance: 2.6, dir: [0.35, 0.9, 1], focus: [0.55, 0, 0.3] },
+  { distance: 11, dir: [0.12, 1, 0.25], focus: [0, 0, 0] },
+  { distance: 45, dir: [1.25, 1.2, 1.7], focus: [0, 0, 0] },
+];
 
 function lights(scene) {
   scene.background = new THREE.Color('#f5f3ef');
@@ -153,12 +237,13 @@ function board() {
     items.forEach((o, j) => (o.visible = j === i));
     const y = height - 24 - (i + 1) * ROW_H;
     let x = LABEL_W;
-    for (const tile of TILES) {
+    for (const [t, tile] of TILES.entries()) {
       const camera = new THREE.PerspectiveCamera(tile.fov, tile.width / ROW_H, 0.05, 200);
-      const target = V(...tile.focus);
+      const view = row.shapes === 'rug' ? RUG_VIEWS[t] : tile;
+      const target = V(...view.focus);
       if (row.shapes === 'stone') target.y += 0.3;
       if (row.shapes === 'wood' && tile.focus[0]) target.set(-1.0, 0.45, 0);
-      camera.position.copy(target).addScaledVector(V(...tile.dir).normalize(), tile.distance);
+      camera.position.copy(target).addScaledVector(V(...view.dir).normalize(), view.distance);
       camera.lookAt(target);
       renderer.setViewport(x, y, tile.width - 2, ROW_H - 2);
       renderer.setScissor(x, y, tile.width - 2, ROW_H - 2);
@@ -176,8 +261,44 @@ function board() {
   document.documentElement.dataset.kinds = PATTERN_KINDS.join(',');
 }
 
+const RUG_PROXY = { cell: { spacing: 3.2, gridSize: 13 } };
+const PERF_KINDS = ['wood', 'floral', 'dots', 'linen', 'gingham', 'herringbone', 'ticking', 'terrazzo'];
+
+function rugProxyItem(n) {
+  const rug = n % 3 ? { hx: 1.15, hz: 0.8, border: 0.2 } : { hx: 1.3, hz: 0.4, border: 0.1 };
+  const field = kit.materials.solid(paint(['oxblood', 'navy', 'terracotta'][n % 3]));
+  const border = kit.materials.solid(paint('navy'));
+  const trim = kit.materials.solid(paint('cream'));
+  const fringeX = rug.hx + 0.04;
+  const fringe = [-1, 1].map((side) => beam(V(side * fringeX, 0.003, -rug.hz + 0.02), V(side * fringeX, 0.003, rug.hz - 0.02), 0.08, 0.006, 0.002, trim));
+  return mergeByMaterial(groupParts([...rugShapes(field, rug, border), ...fringe]));
+}
+
+function perfSpec(kind, color, n, k) {
+  if (kind !== 'ornament') return { kind, colors: [color], seed: n };
+  return {
+    kind,
+    colors: [color],
+    seed: n,
+    motif: ORNAMENT_MOTIFS[(n + k) % ORNAMENT_MOTIFS.length],
+    shape: ['lozenge', 'round', 'stepped'][n % 3],
+    steps: n % 2 ? 4 : 0,
+    nested: 2,
+    corners: true,
+    radius: 0.3,
+    spacing: 0.25,
+    width: 0.15,
+    irregular: 0.5,
+    abrash: 0.15,
+    pile: 0.3,
+    fieldX: 0.95,
+    fieldZ: 0.6,
+  };
+}
+
 function perf(type) {
-  const definition = registry.get(type);
+  const proxy = type === 'rug' && !registry.has('rug');
+  const definition = proxy ? RUG_PROXY : registry.get(type);
   const plain = query.has('plain');
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -194,17 +315,17 @@ function perf(type) {
   Object.assign(sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, far: extent * 4 + 20 });
   sun.shadow.mapSize.set(4096, 4096);
   sun.shadow.camera.updateProjectionMatrix();
-  const kinds = ['wood', 'floral', 'dots', 'linen', 'gingham', 'herringbone', 'ticking', 'terrazzo'];
+  const kinds = query.get('kinds')?.split(',') ?? PERF_KINDS;
   let n = 0;
   const materials = new Set();
   for (let i = 0; i < gridSize; i++) {
     for (let j = 0; j < gridSize; j++) {
       n++;
-      const object = buildItem(definition, generateItem(definition, 'perf', n), kit);
+      const object = proxy ? rugProxyItem(n) : buildItem(definition, generateItem(definition, 'perf', n), kit);
       if (!plain) {
         object.children.forEach((mesh, k) => {
           const color = `#${mesh.material.color.getHexString()}`;
-          mesh.material = kit.materials.pattern({ kind: kinds[(n + k) % kinds.length], colors: [color], seed: n });
+          mesh.material = kit.materials.pattern(perfSpec(kinds[(n + k) % kinds.length], color, n, k));
           materials.add(mesh.material.customProgramCacheKey());
         });
       }

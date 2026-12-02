@@ -2,7 +2,7 @@ export function randomSeed() {
   return Math.random().toString(36).slice(2, 8);
 }
 
-export function attachToolbar({ seedInput, regenButton, chipGroup, moreButton, menu, types, onSeed, onType, onHelp, onClearRolls, onToggleAnimations }) {
+export function attachToolbar({ seedInput, regenButton, chipGroup, moreButton, menu, types, onSeed, onType, onHelp, onClearRolls, onToggleAnimations, onToggleTheme }) {
   let currentSeed = '';
 
   seedInput.addEventListener('keydown', (e) => {
@@ -61,6 +61,7 @@ export function attachToolbar({ seedInput, regenButton, chipGroup, moreButton, m
     help: menu.querySelector('[data-menu="help"]'),
     clear: menu.querySelector('[data-menu="clear"]'),
     anim: menu.querySelector('[data-menu="anim"]'),
+    theme: menu.querySelector('[data-menu="theme"]'),
   };
 
   function closeMenu() {
@@ -99,6 +100,10 @@ export function attachToolbar({ seedInput, regenButton, chipGroup, moreButton, m
     onToggleAnimations();
   });
 
+  items.theme.addEventListener('click', () => {
+    onToggleTheme();
+  });
+
   return {
     setSeed(seed) {
       currentSeed = seed;
@@ -116,6 +121,10 @@ export function attachToolbar({ seedInput, regenButton, chipGroup, moreButton, m
     setAnimations(on) {
       items.anim.setAttribute('aria-checked', String(on));
       items.anim.querySelector('.state').textContent = on ? 'On' : 'Off';
+    },
+    setTheme(evening) {
+      items.theme.setAttribute('aria-checked', String(evening));
+      items.theme.querySelector('.state').textContent = evening ? 'On' : 'Off';
     },
     closeMenu,
     get menuOpen() {
