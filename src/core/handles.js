@@ -39,6 +39,8 @@ export const HANDLE_DEFAULTS = {
   vPos: 'centre',
   doorInset: 0.045,
   doorDrop: 0.07,
+  doorY: null,
+  barMax: 0.32,
 };
 
 const SIZE_FIELD = { knob: 'knobDiameter', ring: 'ringDiameter', bar: 'barLength', cup: 'cupWidth', tab: 'tabLength' };

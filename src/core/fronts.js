@@ -455,6 +455,83 @@ export function solveFronts(plan, field, opts = {}) {
   return finish(layoutOnce(structuredClone(o.fallback), field, o), 'fallback');
 }
 
+export const SLIDING_DEFAULTS = {
+  count: 2,
+  overlap: 0.03,
+  trackGap: 0.006,
+  thickness: FRONT_DEFAULTS.thickness,
+  open: 0,
+  openIndex: 0,
+  openDir: 'auto',
+  clearance: 0.02,
+};
+
+const SLIDE_MIN_COUNT = 2;
+const SLIDE_MAX_COUNT = 3;
+
+function slideDirection(index, count, openDir) {
+  if (index === 0) return 1;
+  if (index === count - 1) return -1;
+  return openDir === 'left' ? -1 : 1;
+}
+
+function slideRoom(panels, index, dir, field) {
+  const panel = panels[index];
+  const blockers = panels.filter((other, i) => i !== index && other.track === panel.track);
+  if (dir > 0) return Math.min(field.x1, ...blockers.filter((b) => b.x0 >= panel.x1 - EPS).map((b) => b.x0)) - panel.x1;
+  return panel.x0 - Math.max(field.x0, ...blockers.filter((b) => b.x1 <= panel.x0 + EPS).map((b) => b.x1));
+}
+
+function uncoveredSpan(panels, field) {
+  const spans = panels.map((p) => [p.x0, p.x1]).sort((a, b) => a[0] - b[0]);
+  let reach = field.x0;
+  for (const [x0, x1] of spans) {
+    if (x0 > reach + 1e-6) return { x0: reach, x1: x0 };
+    reach = Math.max(reach, x1);
+  }
+  return reach < field.x1 - 1e-6 ? { x0: reach, x1: field.x1 } : null;
+}
+
+export function solveSliding(field, opts = {}) {
+  const o = { ...SLIDING_DEFAULTS, ...opts };
+  const count = Math.max(SLIDE_MIN_COUNT, Math.min(SLIDE_MAX_COUNT, Math.round(o.count)));
+  const W = field.x1 - field.x0;
+  const overlap = Math.max(0, Math.min(o.overlap, (0.2 * W) / count));
+  const pw = (W + (count - 1) * overlap) / count;
+  const zFront = field.z;
+  const zBack = zFront - o.thickness - o.trackGap;
+  const panels = Array.from({ length: count }, (_, i) => {
+    const x0 = field.x0 + i * (pw - overlap);
+    const track = i % 2 === 0 ? 'back' : 'front';
+    const z1 = track === 'front' ? zFront : zBack;
+    const dir = slideDirection(i, count, o.openDir);
+    return {
+      kind: 'door', x0, x1: x0 + pw, y0: field.y0, y1: field.y1, z0: z1 - o.thickness, z1,
+      hinge: dir > 0 ? 'right' : 'left', grain: 'y', leaf: i, bay: i, row: 0, col: i, index: i, track, sliding: true, offset: 0,
+    };
+  });
+  const openIndex = Math.max(0, Math.min(count - 1, Math.round(o.openIndex)));
+  const amount = Math.max(0, Math.min(1, o.open));
+  if (amount > 0) {
+    const dir = slideDirection(openIndex, count, o.openDir);
+    const travel = amount * Math.max(0, slideRoom(panels, openIndex, dir, field) - o.clearance);
+    const moving = panels[openIndex];
+    panels[openIndex] = { ...moving, x0: moving.x0 + dir * travel, x1: moving.x1 + dir * travel, offset: dir * travel };
+  }
+  const reveal = amount > 0 ? uncoveredSpan(panels, field) : null;
+  const whole = { x0: field.x0, x1: field.x1, y0: field.y0, y1: field.y1 };
+  const closed = reveal
+    ? [{ ...whole, x1: reveal.x0 }, { ...whole, x0: reveal.x1 }].filter((r) => r.x1 - r.x0 > 1e-6)
+    : [whole];
+  return {
+    fronts: panels, open: [], members: [], closed, face: field.z, reveal,
+    stats: {
+      drawers: 0, doors: count, open: 0, fronts: count, degraded: 'none', symmetric: count % 2 === 1, wideDoors: pw > FRONT_DEFAULTS.maxWideDoorW + 1e-9,
+      sliding: true, panelWidth: pw, overlap,
+    },
+  };
+}
+
 const DOOR_KIND = { cup: 'bar' };
 const ROUND_KINDS = new Set(['knob', 'cup', 'tab', 'ring']);
 const INSIDE = 0.008;
@@ -471,8 +548,8 @@ function fitKnob(hw, h) {
   return Math.max(0.018, Math.min(hw.knobDiameter, 0.6 * h));
 }
 
-function fitBar(length, room) {
-  let fit = Math.min(0.32, Math.max(0.096, length));
+function fitBar(length, room, max) {
+  let fit = Math.min(max, Math.max(0.096, length));
   fit = snap32(fit);
   while (fit > room + 1e-9 && fit > 0.064 + 1e-9) fit = Math.max(0.064, snap32(fit - 0.032));
   return Math.min(fit, Math.max(0.02, room));
@@ -543,6 +620,13 @@ export function handleSlots(front, handle, surface = null) {
   return placeSlots(front, hw).map((slot) => seatHandle(slot, front, hw, surface));
 }
 
+function doorHandleTop(front, hw, short, halfLength) {
+  const below = hw.doorY === null || front.y1 < hw.doorY;
+  if (below) return short ? (front.y0 + front.y1) / 2 + halfLength : front.y1 - hw.doorDrop;
+  if (front.y0 > hw.doorY) return front.y0 + hw.doorDrop + 2 * halfLength;
+  return hw.doorY + halfLength;
+}
+
 function placeSlots(front, hw) {
   const isDoor = front.kind === 'door';
   let kind = isDoor ? hw.doorKind ?? DOOR_KIND[hw.kind] ?? hw.kind : hw.kind;
@@ -570,7 +654,7 @@ function placeSlots(front, hw) {
     if (kind === 'bar') {
       const pair = w > 0.96;
       const room = pair ? w / 2 - 0.02 : w - 2 * INSIDE;
-      const length = fitBar(hw.barLength ?? hw.barScale * (w / 3), room);
+      const length = fitBar(hw.barLength ?? hw.barScale * (w / 3), room, hw.barMax);
       const y = drawerSlotY(front, hw, hw.barDiameter);
       const xs = pair ? [xc - w / 4, xc + w / 4] : [xc];
       return xs.map((x) => ({ kind, x, y, z, axis: 'x', length, size: hw.barDiameter }));
@@ -594,25 +678,44 @@ function placeSlots(front, hw) {
   const short = h < 0.3;
   if (kind === 'lip') {
     const length = Math.max(0.06, Math.min(h - 2 * INSIDE, Math.max(0.12, Math.min(0.4, 0.4 * h))));
-    const top = short ? yc + length / 2 : front.y1 - hw.doorDrop;
-    const y = Math.max(front.y0 + INSIDE + length / 2, top - length / 2);
+    const centre = doorHandleTop(front, hw, short, length / 2) - length / 2;
+    const y = Math.max(front.y0 + INSIDE + length / 2, Math.min(front.y1 - INSIDE - length / 2, centre));
     return [{ kind, x: edge - opening * hw.lipHeight / 2, y, z, axis: 'y', length, size: hw.lipHeight }];
   }
   if (kind === 'bar' || kind === 'cutout') {
     const room = h - 2 * INSIDE;
-    const width = kind === 'cutout' ? Math.min(hw.cutoutWidth, 0.6 * h) : fitBar(hw.barLength ?? hw.barScale * (h / 3), Math.min(room, 0.6 * h));
+    const width = kind === 'cutout' ? Math.min(hw.cutoutWidth, 0.6 * h) : fitBar(hw.barLength ?? hw.barScale * (h / 3), Math.min(room, 0.6 * h), hw.barMax);
     const size = kind === 'cutout' ? Math.min(hw.cutoutHeight, 0.4 * w) : hw.barDiameter;
     const inset = Math.max(hw.doorInset, size / 2 + INSIDE);
-    const top = short ? yc + width / 2 : front.y1 - hw.doorDrop;
-    const y = Math.max(front.y0 + INSIDE + width / 2, Math.min(front.y1 - INSIDE - width / 2, top - width / 2));
+    const centre = doorHandleTop(front, hw, short, width / 2) - width / 2;
+    const y = Math.max(front.y0 + INSIDE + width / 2, Math.min(front.y1 - INSIDE - width / 2, centre));
     return [{ kind, x: edge - opening * inset, y, z, axis: 'y', length: width, size }];
   }
   let [length, size] = footprint(kind, hw);
   if (kind === 'knob') length = size = fitKnob(hw, Math.min(h, w));
   const inset = Math.max(hw.doorInset, length / 2 + INSIDE);
-  const yTarget = short ? yc : front.y1 - hw.doorDrop;
+  const yTarget = doorHandleTop(front, hw, short, 0);
   const y = Math.max(front.y0 + INSIDE + size / 2, Math.min(front.y1 - INSIDE - size / 2, yTarget));
   return [{ kind, x: edge - opening * inset, y, z, axis: ROUND_KINDS.has(kind) ? 'x' : 'y', length, size }];
+}
+
+export function handleFromParams(p) {
+  return {
+    kind: p.drawerHandle,
+    doorKind: p.doorHandle,
+    knobDiameter: p.knobDiameter || undefined,
+    barScale: p.barScale || undefined,
+    barProfile: p.barProfile,
+    projection: p.projection || undefined,
+    cupWidth: p.cupWidth || undefined,
+    cutoutWidth: p.cutoutWidth || undefined,
+    cutoutHeight: p.cutoutHeight || undefined,
+    lipFraction: p.lipFraction || undefined,
+    tabLength: p.tabLength || undefined,
+    vPos: p.vPos,
+    doorInset: p.doorInset || undefined,
+    doorDrop: p.doorDrop || undefined,
+  };
 }
 
 export const HANDLE_BUDGET = 2200;
@@ -774,7 +877,7 @@ function memberBox(member, zFront, depth, mat) {
 export function buildFronts(layout, {
   thickness = FRONT_DEFAULTS.thickness, bevel = 0.003, drawerStyle = 'slab', doorStyle = 'slab', frameWidth = 0.05,
   doorFrameWidth = frameWidth, members = true, backers = true, memberDepth = 0.02, fullDepth = memberDepth,
-  backerThickness = 0.012, opening = null, shelfThickness = 0.018, groove = 0.022,
+  backerThickness = 0.012, opening = null, shelfThickness = 0.018, groove = 0.022, frontMats = null,
 } = {}, handle = { kind: 'none' }, mats = {}) {
   const hw = normalizeHandle(handle);
   const parts = [];
@@ -786,6 +889,10 @@ export function buildFronts(layout, {
   };
   const slots = planHandles(layout, hw, surfaceOf);
   const carcassMat = mats.carcass ?? mats.front;
+  const panelMats = (front, i) => {
+    const own = frontMats?.(front, i);
+    return own ? { ...mats, front: own.front ?? mats.front, insert: own.insert ?? mats.insert } : mats;
+  };
   layout.fronts.forEach((front, i) => {
     const own = slots.filter((slot) => slot.front === i);
     const isDoor = front.kind === 'door';
@@ -802,7 +909,7 @@ export function buildFronts(layout, {
     const grooveSide = grooveSlot?.side ?? 'top';
     parts.push(frontPanel(front, {
       thickness: front.z1 - front.z0, bevel, style, frameWidth: isDoor ? doorFrameWidth : frameWidth, cut, groove: grooveDepth, grooveSide,
-    }, mats));
+    }, panelMats(front, i)));
   });
   for (const slot of slots) {
     if (!HANDLE_KINDS[slot.kind]?.part) continue;

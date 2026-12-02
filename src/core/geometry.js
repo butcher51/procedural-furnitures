@@ -192,6 +192,18 @@ export function endPanelShape(width, height, { cut = 'none', cutWidth = 0, cutHe
   return new THREE.Shape(pts);
 }
 
+export function archTopShape(width, height, rise, steps = 6) {
+  const hw = width / 2;
+  const shoulder = height - rise;
+  const pts = [new THREE.Vector2(-hw, 0), new THREE.Vector2(hw, 0), new THREE.Vector2(hw, shoulder)];
+  for (let i = 1; i < steps; i++) {
+    const a = (i / steps) * Math.PI;
+    pts.push(new THREE.Vector2(Math.cos(a) * hw, shoulder + Math.sin(a) * rise));
+  }
+  pts.push(new THREE.Vector2(-hw, shoulder));
+  return new THREE.Shape(pts);
+}
+
 export function latheSolid(profile, sides) {
   const pts = profile.map(([r, y]) => new THREE.Vector2(r, y));
   const first = pts[0], last = pts[pts.length - 1];

@@ -1,4 +1,4 @@
-import { carcassField, solveFronts } from '../../core/fronts.js';
+import { carcassField, handleFromParams, solveFronts } from '../../core/fronts.js';
 
 export const FRAMED_DRAWER_MAX_FRONTS = 8;
 
@@ -32,30 +32,11 @@ export function frontOptions(p) {
   };
 }
 
-export function handleSpec(p) {
-  return {
-    kind: p.drawerHandle,
-    doorKind: p.doorHandle,
-    knobDiameter: p.knobDiameter || undefined,
-    barScale: p.barScale || undefined,
-    barProfile: p.barProfile,
-    projection: p.projection || undefined,
-    cupWidth: p.cupWidth || undefined,
-    cutoutWidth: p.cutoutWidth || undefined,
-    cutoutHeight: p.cutoutHeight || undefined,
-    lipFraction: p.lipFraction || undefined,
-    tabLength: p.tabLength || undefined,
-    vPos: p.vPos,
-    doorInset: p.doorInset || undefined,
-    doorDrop: p.doorDrop || undefined,
-  };
-}
-
 export function cabinetLayout(p) {
   const f = faceField(p);
   const layout = solveFronts(p.plan, f, frontOptions(p));
   const drawerStyle = layout.fronts.length <= FRAMED_DRAWER_MAX_FRONTS ? p.drawerStyle : 'slab';
-  return { layout, field: f, drawerStyle, hw: handleSpec(p) };
+  return { layout, field: f, drawerStyle, hw: handleFromParams(p) };
 }
 
 export function surfaces(p) {

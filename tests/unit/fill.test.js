@@ -7,7 +7,7 @@ import { fillMissingAttributes, groupParts, mergeByMaterial } from '../../src/co
 import { createRng } from '../../src/core/rng.js';
 import {
   CONTENT_TRIS, DECOR, DECOR_KINDS, bookFace, bookGeometry, buildDecor, countDecor, decorFootprint, decorTriangles,
-  layoutShelfContents, paintVertices,
+  layoutShelfContents, paintVertices, SHELF_MOODS,
 } from '../../src/core/fill.js';
 import { decorInside, decorSupported } from '../helpers/invariants.js';
 
@@ -245,4 +245,53 @@ test('decor invariants catch floating, sinking and escaping records', () => {
   assert.equal(decorInside({ partMeshes: [outside] }).length, 1);
   const wrong = make();
   assert.match(decorInside({ definition: { surfaces: () => [{ ...surface, clear: 0.2 }] }, params: {}, partMeshes: [wrong] })[0], /not one of/);
+});
+
+function closetSurfaces(rng) {
+  const width = rng.range(0.5, 1.2), depth = rng.range(0.3, 0.58);
+  return [
+    { id: 'rack', x0: -width / 2, x1: width / 2, y: 0.2, clear: rng.range(0.25, 0.4), zBack: -depth / 2, zFront: depth / 2, back: false },
+    { id: 'hat', x0: -width / 2, x1: width / 2, y: 1.85, clear: rng.range(0.15, 0.35), zBack: -depth / 2, zFront: depth / 2, back: true },
+    { id: 'top', x0: -width / 2, x1: width / 2, y: 2.1, clear: 0.3, zBack: -depth / 2, zFront: depth / 2, back: false, top: true },
+  ];
+}
+
+test('closet mood: boxes, baskets and folded stacks only, supported and inside, tris match', () => {
+  assert.deepStrictEqual(Object.keys(SHELF_MOODS.closet.arrange).sort(), ['empty', 'objects', 'stack']);
+  const kinds = new Set();
+  let folds = 0;
+  for (let seed = 0; seed < 200; seed++) {
+    const surfaces = closetSurfaces(createRng(`closet${seed}`));
+    const opts = { mood: 'closet', allowBins: seed % 2 === 0, objectCount: 3 };
+    const layout = layoutShelfContents(createRng(String(seed)), surfaces, opts);
+    assert.deepEqual(layout, layoutShelfContents(createRng(String(seed)), surfaces, opts));
+    assert.ok(roundedToMm(layout), `seed ${seed}: mm-rounded`);
+    layout.flat().forEach((rec) => {
+      kinds.add(rec.k);
+      if (rec.k === 'fold') {
+        folds++;
+        assert.ok(rec.layers.length >= 1 && rec.layers.every((l) => Math.abs(l.yaw) <= 3 && l.c >= 0 && l.c < 3));
+      }
+    });
+    const context = decorContext(surfaces, layout);
+    assert.deepEqual(decorSupported(context), [], `seed ${seed}`);
+    assert.deepEqual(decorInside(context), [], `seed ${seed}`);
+    context.partMeshes.forEach((mesh, i) => assert.equal(tris(mesh.geometry), decorTriangles(layout[i])));
+  }
+  assert.deepStrictEqual([...kinds].sort(), ['bin', 'box', 'fold']);
+  assert.ok(folds > 50, `folds ${folds}`);
+});
+
+test('fold record: layers are 44-tri rounded boxes stacked from the support, footprint matches', () => {
+  const surface = { id: 's', x0: -0.4, x1: 0.4, y: 1, clear: 0.3, zBack: -0.2, zFront: 0.2, back: true };
+  const rec = { k: 'fold', x: 0.1, z: 0, layers: [{ w: 0.32, h: 0.04, d: 0.25, c: 0, yaw: 0 }, { w: 0.3, h: 0.035, d: 0.24, c: 1, yaw: 2 }] };
+  const mesh = buildDecor([rec], surface, COLOURS, createMaterials().vertexColor());
+  assert.equal(tris(mesh.geometry), 88);
+  assert.equal(decorTriangles([rec]), 88);
+  const box = bbox(mesh.geometry);
+  assert.ok(near(box.min.y, 1, 1e-6) && near(box.max.y, 1.075, 1e-6));
+  const fp = decorFootprint(rec);
+  assert.ok(near(fp.h, 0.075) && near(box.max.x - box.min.x, fp.w, 1e-4) && near(box.min.x, -0.3, 1e-4));
+  assert.deepStrictEqual(mesh.userData.decor.map((e) => [e.k, e.support]), [['fold', 1], ['fold', 1.04]]);
+  assert.deepStrictEqual(countDecor([[rec]]), { books: 0, objects: 1, bins: 0 });
 });
