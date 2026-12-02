@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp } from './math.js';
+import { hash01 } from './rng.js';
 
 const HALF_PI = Math.PI / 2;
 
@@ -61,16 +62,6 @@ export function pillow(w, h, t, mat, { pinch = 0.5, waist = 0.03, grid = 6, flat
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.computeVertexNormals();
   return new THREE.Mesh(geo, mat);
-}
-
-function hash01(seed, key) {
-  let h = Math.imul((seed | 0) ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(key + 1, 0xc2b2ae35);
-  h ^= h >>> 15;
-  h = Math.imul(h, 0x2c1b3c6d);
-  h ^= h >>> 12;
-  h = Math.imul(h, 0x297a2d39);
-  h ^= h >>> 15;
-  return (h >>> 0) / 4294967296;
 }
 
 function wrapSpec(r, side, offset, flare, flareDrop) {

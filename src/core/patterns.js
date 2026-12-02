@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { hsl } from './color.js';
-import { shade, swatch } from './palette.js';
+import { LIGHTNESS_BOUNDS, capSaturation, shade, swatch } from './palette.js';
 import { hashString } from './rng.js';
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -10,6 +10,16 @@ const derive = (hex, dl, sScale = 1) => {
   const l = base.l + dl;
   return shade(base, l < 0.2 || l > 0.9 ? -dl : dl, sScale).hex;
 };
+
+const LATE_WOOD_DROP = 0.1;
+const LATE_WOOD_RATIO = 0.3;
+
+export function lateWood(hex) {
+  const base = swatch(hex);
+  const l = base.l - Math.min(LATE_WOOD_DROP, LATE_WOOD_RATIO * base.l);
+  const { s } = capSaturation(base.h, base.s, Math.max(l, LIGHTNESS_BOUNDS[0]));
+  return hsl(base.h, s, l);
+}
 
 const GLSL_COMMON = `
 varying vec3 vPatPos;
@@ -86,23 +96,31 @@ vec3 patWood(vec3 pos, vec3 g, float px) {
   float spacing = uPatP.x;
   float warp = patNoise3(vec3(along * 2.2, q * 7.0) + uPatSeed * 13.0) - 0.5;
   float sweep = patNoise3(vec3(along * 0.9, q * 1.6) + uPatSeed * 29.0) - 0.5;
-  float r = length(q - centre - along * tilt) + warp * spacing * (1.0 + 5.0 * uPatP.z) + sweep * spacing * (1.5 + 5.0 * uPatP.z);
+  float r = length(q - centre - along * tilt);
+  float flame = patNoise3(vec3(along * 2.2, q * 3.0) + uPatSeed * 61.0) - 0.5;
+  r += r * flame * (0.25 + 0.35 * uPatP.z);
+  r += warp * spacing * (1.0 + 5.0 * uPatP.z) + sweep * spacing * (1.5 + 5.0 * uPatP.z);
   r += spacing * 1.7 * (patNoise3(vec3(r / spacing * 0.17, along * 0.5, uPatSeed * 41.0)) - 0.5);
   float ft = fract(r / spacing);
   float aw = px / spacing;
-  float band = smoothstep(0.45, 0.8, ft) * (1.0 - smoothstep(0.86, 1.0, ft));
-  band = mix(0.2, band, patFade(aw, 0.2, 0.55));
+  float ring = floor(r / spacing);
+  vec2 ringHash = patHash2(vec2(ring * 0.731 + uPatSeed * 17.0, ring * 0.317 + 3.1));
+  float early = 0.3 + 0.35 * ringHash.y;
+  float band = smoothstep(early, early + 0.3, ft) * (1.0 - smoothstep(0.86, 1.0, ft)) * (0.3 + 0.7 * ringHash.x);
+  band = mix(0.14, band, patFade(aw, 0.2, 0.55));
   float fib = patNoise3(vec3(along * 18.0, q * 650.0) + uPatSeed * 50.0);
   float fibFade = patFade(px * 650.0, 0.35, 0.9);
+  float streak = patNoise3(vec3(along * 5.0, q * 160.0) + uPatSeed * 23.0);
+  float streakFade = patFade(px * 160.0, 0.35, 0.9);
   float tone = patNoise3(vec3(along * 1.1, q * 2.5) + uPatSeed * 3.0);
-  float k = mix(1.6, 1.0, smoothstep(0.03, 0.2, dot(uPatA, vec3(0.2126, 0.7152, 0.0722))));
-  vec3 late = max(uPatA + (uPatB - uPatA) * k, vec3(0.0));
+  float k = mix(1.5, 1.0, smoothstep(0.03, 0.2, dot(uPatA, vec3(0.2126, 0.7152, 0.0722))));
+  vec3 late = uPatB;
   vec3 light = uPatA + (uPatC - uPatA) * k;
   vec3 col = mix(uPatA, light, smoothstep(0.35, 0.85, tone) * 0.8);
   col = mix(col, late, band * 0.7);
   float zone = smoothstep(0.45, 0.75, patNoise3(vec3(r / (spacing * 4.0), along * 0.4, uPatSeed * 17.0)));
   col = mix(col, late, zone * 0.4 * patFade(px / (spacing * 4.0), 0.25, 0.6));
-  float f = (fib - 0.5) * uPatP.y * fibFade;
+  float f = ((fib - 0.5) * fibFade + (streak - 0.5) * 0.45 * streakFade) * uPatP.y;
   col = f > 0.0 ? mix(col, light, f * 0.7) : mix(col, late, -f * 0.9);
   return col;
 }
@@ -407,7 +425,7 @@ export function packOrnament({ motif, shape, axis, corners }) {
 
 export const PATTERN_KINDS_SPEC = {
   wood: {
-    colors: ([a, b, c]) => [a, b ?? derive(a, -0.1), c ?? derive(a, 0.06)],
+    colors: ([a, b, c]) => [a, b ?? lateWood(a), c ?? derive(a, 0.06)],
     fields: { ringSpacing: len(0.009, 0.002, 0.05), fibre: num(0.5, 0, 1), figure: num(0.5, 0, 1) },
     params: (s) => [s.ringSpacing, s.fibre, s.figure, 0],
     grain: true,

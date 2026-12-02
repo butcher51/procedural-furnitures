@@ -4,9 +4,9 @@ import * as THREE from 'three';
 import { createKit } from '../../src/core/kit.js';
 import { beam, puffy, tube } from '../../src/core/geometry.js';
 import { groupParts, mergeByMaterial, disposeObject } from '../../src/core/merge.js';
-import { colourIsCalm, fabricColor, paintColor } from '../../src/core/palette.js';
+import { colourIsCalm, fabricColor, paintColor, swatch } from '../../src/core/palette.js';
 import { createRng } from '../../src/core/rng.js';
-import { WOODS } from '../../src/core/color.js';
+import { WOODS, hsl } from '../../src/core/color.js';
 import {
   ORNAMENT_MOTIFS,
   ORNAMENT_SHAPES,
@@ -14,6 +14,7 @@ import {
   PATTERN_KINDS,
   PATTERN_KINDS_SPEC,
   RESERVED_PATTERN_KINDS,
+  lateWood,
   WOOD_GRAINS,
   autoGrainAxis,
   grainAlong,
@@ -128,6 +129,21 @@ test('wood() derives three calm tones from a WOODS swatch, grain presets, none f
   assert.throws(() => kit.materials.wood(WOODS[0], { grain: 'burl' }), /Unknown wood grain/);
 });
 
+test('lateWood is always darker than the base, by at most 0.1 l and 30 % on dark woods, and calm', () => {
+  const lightness = (hex) => swatch(hex).l;
+  for (const wood of WOODS) {
+    for (const dl of [-0.06, -0.03, 0, 0.03, 0.06]) {
+      const base = hsl(wood.h, wood.s, wood.l + dl);
+      const late = lateWood(base);
+      const drop = lightness(base) - lightness(late);
+      assert.ok(drop > 0.04, `${wood.name} ${base} -> ${late}`);
+      assert.ok(drop <= Math.min(0.1, 0.3 * lightness(base)) + 0.006, `${wood.name} ${base} -> ${late}`);
+      assert.ok(colourIsCalm(late), late);
+    }
+  }
+  assert.equal(normalizePattern({ kind: 'wood', colors: ['#593930'] }).colors[1], lateWood('#593930'));
+});
+
 test('surface() keeps canvas patterns and routes shader kinds and spec objects to pattern()', () => {
   const legacy = kit.materials.surface({ color: '#e8dcc4', secondary: '#5b6b80', pattern: 'stripes', scale: 4 });
   assert.equal(legacy.userData.pattern, undefined);
@@ -229,7 +245,7 @@ const injected = (kind) =>
   injectPattern({ uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader }, kind, {});
 
 test('the eight wave-2 kinds keep identical GLSL, uniforms and program keys', () => {
-  const glsl = { wood: 's1eavx', dots: '199ubnt', floral: 'co528a', gingham: 'nzk5p8', ticking: 'mvbpab', herringbone: '1pg3u7r', terrazzo: '1s4m0u9', linen: 'txkgqe' };
+  const glsl = { wood: '1u9w2lu', dots: '199ubnt', floral: 'co528a', gingham: 'nzk5p8', ticking: 'mvbpab', herringbone: '1pg3u7r', terrazzo: '1s4m0u9', linen: 'txkgqe' };
   for (const [kind, hash] of Object.entries(glsl)) {
     const shader = injected(kind);
     assert.equal(hashString(`${shader.vertexShader}\n${shader.fragmentShader}`).toString(36), hash, kind);
