@@ -14,6 +14,8 @@ const BAND_LIFT = 0.002;
 const BAND_BEVEL = 0.003;
 const BAND_MARGIN = 0.001;
 const SHAG_CENTRE_MARGIN = 0.14;
+const SHAG_RIM_MARGIN = 0.002;
+const SHAG_PILE_RAMP = 0.04;
 const COS45 = Math.SQRT1_2;
 
 const six = (v) => Math.round(v * 1e6) / 1e6;
@@ -34,7 +36,7 @@ export function rugZones(p) {
   }
 
   if (p.edgeKind === 'binding') add('trim', p.bindingWidth, p.bindingLift);
-  else if (p.edgeKind === 'serged') add('trim', p.edgeInset, p.sergeLift);
+  else if (p.edgeKind === 'serged') add('trim', p.style === 'shag' ? p.edgeRadius + SHAG_RIM_MARGIN : p.edgeInset, p.sergeLift);
   if (p.guardCount >= 1) add('trim', p.guardWidth);
   if (p.borderWidth > 0) add('border', p.borderWidth, -p.carveDepth);
   if (p.guardCount === 2) add('trim', p.guardWidth);
@@ -44,7 +46,7 @@ export function rugZones(p) {
   }
   if (p.style === 'shag') {
     const reach = maxInset(outline) - SHAG_CENTRE_MARGIN;
-    if (reach > depth + p.pileStep) zones.push({ id: 'field', to: six(reach), lift: 0, jitter: { amp: p.pileJitter, step: p.pileStep, seed: p.pileSeed } });
+    if (reach > depth + p.pileStep) zones.push({ id: 'field', to: six(reach), lift: 0, jitter: { amp: p.pileJitter, step: p.pileStep, seed: p.pileSeed, ramp: SHAG_PILE_RAMP } });
   }
   if (zones.length === 0) zones.push({ id: 'field', to: six(p.edgeRadius * 1.06), lift: 0 });
   return { zones, cap: { id: 'field', lift: 0 }, profile: null };

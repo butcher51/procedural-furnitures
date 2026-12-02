@@ -339,7 +339,7 @@ function paletteParams(style, r) {
     border = b;
     fieldName = f.name;
     borderName = b.name;
-    motifs = [harmoniousSecondary(f, 'light'), accentColor(r, f), shade(b, 0.25)];
+    motifs = [harmoniousSecondary(f, 'light'), harmoniousSecondary(f, 'analogous'), shade(b, 0.25)];
     trim = ivory(r);
   } else if (style === 'kilim') {
     const f = paintColor(r, { weights: { terracotta: 0.3, oxblood: 0.2, ochre: 0.15, cream: 0.15, charcoal: 0.1, olive: 0.1 } });
@@ -438,7 +438,7 @@ function patternParams(style, kind, layout, r) {
   const patternSeed = r.int(0, 9999);
 
   let fieldMotif = weightsAt(motifU, FIELD_MOTIFS[style]);
-  if (fieldMotif === 'rings' && kind !== 'round') fieldMotif = style === 'shag' ? 'none' : 'lattice';
+  if (fieldMotif === 'rings' && kind !== 'round') fieldMotif = style === 'shag' ? 'none' : weightsAt(motifU, { stripes: 0.3, lattice: 0.3, dots: 0.2 });
   const borderMotif = style === 'persian' && layout.borderWidth > 0 ? weightsAt(borderU, { none: 0.45, dots: 0.25, floral: 0.3 }) : 'none';
 
   const spacingRanges = {
@@ -452,7 +452,7 @@ function patternParams(style, kind, layout, r) {
   const widthRanges = {
     diamond: [0.06, 0.18],
     medallion: [0.06, 0.18],
-    lattice: [0.04, 0.08],
+    lattice: [0.08, 0.14],
     stripes: [0.2, 0.6],
     rings: [0.3, 0.6],
     dots: [0.18, 0.3],
@@ -472,7 +472,7 @@ function patternParams(style, kind, layout, r) {
   if (style === 'kilim' && bandedMotif) steps = 3 + Math.floor(stepsU * 4);
   else if (style === 'persian' && medallion && stepsU >= 0.6) steps = 4 + Math.floor(stepsV * 3);
   let medallionShape = 'none';
-  if (medallion) medallionShape = style === 'kilim' ? 'stepped' : weightsAt(shapeU, kind === 'round' || kind === 'oval' ? { round: 0.5, stepped: 0.3, lozenge: 0.2 } : { lozenge: 0.5, round: 0.3, stepped: 0.2 });
+  if (medallion) medallionShape = style === 'kilim' ? 'stepped' : weightsAt(shapeU, kind === 'round' ? { round: 0.6, stepped: 0.4 } : kind === 'oval' ? { round: 0.5, stepped: 0.3, lozenge: 0.2 } : { lozenge: 0.5, round: 0.3, stepped: 0.2 });
   if (medallionShape === 'stepped' && steps === 0) steps = 4;
 
   return {

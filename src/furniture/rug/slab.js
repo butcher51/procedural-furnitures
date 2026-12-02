@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hash01 } from './hash.js';
+import { pileNoise } from './hash.js';
 
 const COS45 = Math.SQRT1_2;
 const MIN_CROSS_SQUARED = 1e-14;
@@ -47,7 +47,7 @@ export function ringSlab({ outline, thickness, edgeRadius, zones, cap, profile =
     if (!ringCache.has(d)) ringCache.set(d, d === 0 ? outline.points : outline.inset(d).points);
     return ringCache.get(d);
   };
-  const ringAt = (d, y, jitter = null) => planAt(d).map(([x, z], i) => [x, y + (jitter ? jitter(i) : 0), z]);
+  const ringAt = (d, y, jitter = null) => planAt(d).map(([x, z]) => [x, y + (jitter ? jitter(x, z) : 0), z]);
 
   const first = zones[0];
   const topAtRim = heightAt(first, edgeRadius);
@@ -76,11 +76,13 @@ export function ringSlab({ outline, thickness, edgeRadius, zones, cap, profile =
     const distances = [from];
     if (zone.mid) distances.push((from + zone.to) / 2);
     if (zone.jitter) {
-      for (let d = from + zone.jitter.step; d < zone.to - 0.5 * zone.jitter.step; d += zone.jitter.step) distances.push(d);
+      const ramp = zone.jitter.ramp ?? 0;
+      if (ramp > 0 && from + ramp < zone.to - 0.5 * zone.jitter.step) distances.push(from + ramp);
+      for (let d = from + ramp + zone.jitter.step; d < zone.to - 0.5 * zone.jitter.step; d += zone.jitter.step) distances.push(d);
     }
     distances.push(zone.to);
     const stations = distances.map((d, index) => {
-      const jitter = zone.jitter && index > 0 && index < distances.length - 1 ? (i) => zone.jitter.amp * (hash01(zone.jitter.seed, k * 64 + index, i) - 0.5) : null;
+      const jitter = zone.jitter && index > 0 && index < distances.length - 1 ? (x, z) => zone.jitter.amp * Math.max(-0.5, Math.min(0.5, (pileNoise(zone.jitter.seed, x, z) - 0.5) * 2)) : null;
       return { d, y: heightAt(zone, d), verts: ringAt(d, heightAt(zone, d), jitter) };
     });
     return { zone, stations };
