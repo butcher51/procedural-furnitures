@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createRng } from '../../src/core/rng.js';
-import { buildCarcass, buildFronts, carcassField, FRONT_DEFAULTS, frontPanel, handleContact, handleFromParams, handleSlots, PANEL_SETBACK, panelFrameWidth, planHandles, solveFronts } from '../../src/core/fronts.js';
+import { buildCarcass, buildFronts, carcassField, FRONT_DEFAULTS, frontPanel, handleContact, handleFromParams, handleSlots, PANEL_SETBACK, panelFrameWidth, planHandles, SLIDING_DEFAULTS, solveFronts, solveSliding } from '../../src/core/fronts.js';
 import { buildHandle, handleTris, HANDLE_DEFAULTS, HANDLE_KINDS, normalizeHandle } from '../../src/core/handles.js';
 import { CABINET_STYLES, CABINET_TEMPLATES, cabinetCase, DESK_PLANS } from '../helpers/front-plans.js';
 
@@ -532,4 +532,82 @@ test('buildFronts frontMats: overrides one front, missing fields and null keep t
   assert.deepStrictEqual(materialsOf(slab[0]), ['mirror']);
   assert.deepStrictEqual(materialsOf(slab[1]), ['front']);
   assert.deepStrictEqual(slab.slice(2).map(materialsOf), [['hardware'], ['hardware'], ['carcass']]);
+});
+
+test('solveSliding: panels cover the field, overlap by overlap, alternate tracks, never collide on a track', () => {
+  const field = { x0: -0.95, x1: 0.95, y0: 0.1, y1: 2.1, z: 0.3 };
+  for (const count of [2, 3]) {
+    const closed = solveSliding(field, { count, overlap: 0.04, trackGap: 0.008, thickness: 0.02 });
+    const { fronts } = closed;
+    assert.equal(fronts.length, count);
+    assert.deepStrictEqual(fronts.map((f) => f.track), count === 2 ? ['back', 'front'] : ['back', 'front', 'back']);
+    const pw = (1.9 + (count - 1) * 0.04) / count;
+    for (const f of fronts) {
+      assert.ok(near(f.x1 - f.x0, pw) && near(f.y0, 0.1) && near(f.y1, 2.1) && near(f.z1 - f.z0, 0.02));
+      assert.deepStrictEqual([f.kind, f.sliding, f.offset], ['door', true, 0]);
+      assert.ok(near(f.z1, f.track === 'front' ? 0.3 : 0.3 - 0.028));
+    }
+    assert.ok(near(fronts[0].x0, field.x0) && near(fronts[count - 1].x1, field.x1));
+    for (let i = 1; i < count; i++) assert.ok(near(fronts[i - 1].x1 - fronts[i].x0, 0.04));
+    assert.equal(closed.reveal, null);
+    assert.deepStrictEqual(closed.closed, [{ x0: field.x0, x1: field.x1, y0: field.y0, y1: field.y1 }]);
+    assert.deepStrictEqual([closed.open, closed.members, closed.face], [[], [], 0.3]);
+    for (let index = 0; index < count; index++) {
+      for (const openDir of ['auto', 'left', 'right']) {
+        for (const open of [0.25, 0.5, 1]) {
+          const layout = solveSliding(field, { count, overlap: 0.04, open, openIndex: index, openDir });
+          for (const f of layout.fronts) assert.ok(f.x0 >= field.x0 - 1e-9 && f.x1 <= field.x1 + 1e-9, 'inside the field');
+          for (const a of layout.fronts) {
+            for (const b of layout.fronts) {
+              if (a !== b && a.track === b.track) assert.ok(a.x1 <= b.x0 + 1e-9 || b.x1 <= a.x0 + 1e-9, 'same-track panels disjoint');
+            }
+          }
+          const moved = layout.fronts[index];
+          assert.ok(Math.abs(moved.offset) > 0 && layout.fronts.every((f, i) => i === index || f.offset === 0));
+        }
+      }
+    }
+  }
+});
+
+test('solveSliding: open slides a panel by open * (room - clearance) and returns the revealed range', () => {
+  const field = { x0: -0.8, x1: 0.8, y0: 0.1, y1: 2.0, z: 0.3 };
+  const pw = (1.6 + 0.03) / 2;
+  const half = solveSliding(field, { open: 0.5, openIndex: 0 });
+  assert.ok(near(half.fronts[0].offset, 0.5 * (pw - 0.03 - SLIDING_DEFAULTS.clearance)));
+  assert.ok(near(half.reveal.x0, field.x0) && near(half.reveal.x1, half.fronts[0].x0));
+  assert.deepStrictEqual(half.closed.map((r) => [r.x0, r.x1]), [[half.reveal.x1, field.x1]]);
+  const full = solveSliding(field, { open: 1, openIndex: 1 });
+  assert.ok(near(full.fronts[1].x0, field.x0 + SLIDING_DEFAULTS.clearance) && full.fronts[1].offset < 0);
+  assert.ok(near(full.reveal.x1, field.x1) && near(full.reveal.x0, full.fronts[1].x1));
+  const wide = { ...field, x0: -1.2, x1: 1.2 };
+  const pw3 = (2.4 + 2 * 0.03) / 3;
+  const middle = solveSliding(wide, { count: 3, open: 1, openIndex: 1, openDir: 'right' });
+  assert.ok(near(middle.fronts[1].offset, pw3 - 0.03 - SLIDING_DEFAULTS.clearance));
+  assert.ok(near(middle.reveal.x0, middle.fronts[0].x1) && near(middle.reveal.x1, middle.fronts[1].x0));
+  assert.equal(middle.closed.length, 2);
+  const edge = solveSliding(wide, { count: 3, open: 1, openIndex: 0 });
+  assert.ok(near(edge.fronts[0].x1, edge.fronts[2].x0 - SLIDING_DEFAULTS.clearance), 'stops before the same-track panel');
+  assert.equal(solveSliding(wide, { count: 3, open: 0.02, openIndex: 1 }).reveal, null, 'middle panel still inside the overlap');
+});
+
+test('solveSliding: pulls sit on the leading (outer) edge of each panel, away from the panel in front', () => {
+  const field = { x0: -1.2, x1: 1.2, y0: 0.1, y1: 2.1, z: 0.3 };
+  const hw = { kind: 'cutout', doorY: 1.05 };
+  const two = solveSliding({ ...field, x0: -0.8, x1: 0.8 });
+  assert.deepStrictEqual(two.fronts.map((f) => f.hinge), ['right', 'left']);
+  const [left, right] = planHandles(two, hw);
+  assert.ok(left.x < two.fronts[1].x0 - 0.02 && left.x < two.fronts[0].x0 + 0.1);
+  assert.ok(right.x > two.fronts[1].x1 - 0.1 && near(right.y, 1.05));
+  const three = solveSliding(field, { count: 3 });
+  assert.deepStrictEqual(three.fronts.map((f) => f.hinge), ['right', 'right', 'left']);
+  assert.deepStrictEqual(solveSliding(field, { count: 3, openDir: 'left' }).fronts.map((f) => f.hinge), ['right', 'left', 'left']);
+  const slots = planHandles(three, hw);
+  for (const slot of slots) {
+    const own = three.fronts[slot.front];
+    const covering = three.fronts.filter((f) => f.track === 'front' && f !== own && own.track === 'back');
+    for (const f of covering) assert.ok(slot.x < f.x0 || slot.x > f.x1, 'pull not hidden behind a front-track panel');
+  }
+  const parts = buildFronts(three, { opening: { x0: -1.2, x1: 1.2, y0: 0.1, y1: 2.1 } }, hw, { front: mat, carcass: mat });
+  assert.ok(parts.length >= 4);
 });

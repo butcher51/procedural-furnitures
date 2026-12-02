@@ -455,6 +455,83 @@ export function solveFronts(plan, field, opts = {}) {
   return finish(layoutOnce(structuredClone(o.fallback), field, o), 'fallback');
 }
 
+export const SLIDING_DEFAULTS = {
+  count: 2,
+  overlap: 0.03,
+  trackGap: 0.006,
+  thickness: FRONT_DEFAULTS.thickness,
+  open: 0,
+  openIndex: 0,
+  openDir: 'auto',
+  clearance: 0.02,
+};
+
+const SLIDE_MIN_COUNT = 2;
+const SLIDE_MAX_COUNT = 3;
+
+function slideDirection(index, count, openDir) {
+  if (index === 0) return 1;
+  if (index === count - 1) return -1;
+  return openDir === 'left' ? -1 : 1;
+}
+
+function slideRoom(panels, index, dir, field) {
+  const panel = panels[index];
+  const blockers = panels.filter((other, i) => i !== index && other.track === panel.track);
+  if (dir > 0) return Math.min(field.x1, ...blockers.filter((b) => b.x0 >= panel.x1 - EPS).map((b) => b.x0)) - panel.x1;
+  return panel.x0 - Math.max(field.x0, ...blockers.filter((b) => b.x1 <= panel.x0 + EPS).map((b) => b.x1));
+}
+
+function uncoveredSpan(panels, field) {
+  const spans = panels.map((p) => [p.x0, p.x1]).sort((a, b) => a[0] - b[0]);
+  let reach = field.x0;
+  for (const [x0, x1] of spans) {
+    if (x0 > reach + 1e-6) return { x0: reach, x1: x0 };
+    reach = Math.max(reach, x1);
+  }
+  return reach < field.x1 - 1e-6 ? { x0: reach, x1: field.x1 } : null;
+}
+
+export function solveSliding(field, opts = {}) {
+  const o = { ...SLIDING_DEFAULTS, ...opts };
+  const count = Math.max(SLIDE_MIN_COUNT, Math.min(SLIDE_MAX_COUNT, Math.round(o.count)));
+  const W = field.x1 - field.x0;
+  const overlap = Math.max(0, Math.min(o.overlap, (0.2 * W) / count));
+  const pw = (W + (count - 1) * overlap) / count;
+  const zFront = field.z;
+  const zBack = zFront - o.thickness - o.trackGap;
+  const panels = Array.from({ length: count }, (_, i) => {
+    const x0 = field.x0 + i * (pw - overlap);
+    const track = i % 2 === 0 ? 'back' : 'front';
+    const z1 = track === 'front' ? zFront : zBack;
+    const dir = slideDirection(i, count, o.openDir);
+    return {
+      kind: 'door', x0, x1: x0 + pw, y0: field.y0, y1: field.y1, z0: z1 - o.thickness, z1,
+      hinge: dir > 0 ? 'right' : 'left', grain: 'y', leaf: i, bay: i, row: 0, col: i, index: i, track, sliding: true, offset: 0,
+    };
+  });
+  const openIndex = Math.max(0, Math.min(count - 1, Math.round(o.openIndex)));
+  const amount = Math.max(0, Math.min(1, o.open));
+  if (amount > 0) {
+    const dir = slideDirection(openIndex, count, o.openDir);
+    const travel = amount * Math.max(0, slideRoom(panels, openIndex, dir, field) - o.clearance);
+    const moving = panels[openIndex];
+    panels[openIndex] = { ...moving, x0: moving.x0 + dir * travel, x1: moving.x1 + dir * travel, offset: dir * travel };
+  }
+  const reveal = amount > 0 ? uncoveredSpan(panels, field) : null;
+  const whole = { x0: field.x0, x1: field.x1, y0: field.y0, y1: field.y1 };
+  const closed = reveal
+    ? [{ ...whole, x1: reveal.x0 }, { ...whole, x0: reveal.x1 }].filter((r) => r.x1 - r.x0 > 1e-6)
+    : [whole];
+  return {
+    fronts: panels, open: [], members: [], closed, face: field.z, reveal,
+    stats: {
+      drawers: 0, doors: count, open: 0, fronts: count, degraded: 'none', symmetric: count % 2 === 1, wideDoors: pw > FRONT_DEFAULTS.maxWideDoorW + 1e-9,
+      sliding: true, panelWidth: pw, overlap,
+    },
+  };
+}
+
 const DOOR_KIND = { cup: 'bar' };
 const ROUND_KINDS = new Set(['knob', 'cup', 'tab', 'ring']);
 const INSIDE = 0.008;
