@@ -472,9 +472,9 @@ function besideDuvet(accent, duvet) {
 
 const apart = (color, reference) => (Math.abs(color.l - reference.l) < 0.08 ? shade(color, -0.12) : color);
 
-const MAX_DUVET_LIGHTNESS = 0.72;
+const MAX_DUVET_LIGHTNESS = 0.66;
 const MAX_FRAME_LIGHTNESS = 0.66;
-const MAX_UPHOLSTERY_LIGHTNESS = 0.66;
+const MAX_UPHOLSTERY_LIGHTNESS = 0.6;
 
 const hueGap = (a, b) => {
   const d = Math.abs(a.h - b.h) % 1;
@@ -483,8 +483,9 @@ const hueGap = (a, b) => {
 
 const noPaler = (color, maxLightness) => (color.l > maxLightness ? shade(color, maxLightness - color.l) : color);
 
-const quietBeside = (color, reference) =>
-  hueGap(color, reference) > 0.08 && color.s > 0.14 && reference.s > 0.14 ? capSaturation(color.h, color.s * 0.4, color.l) : color;
+const clashes = (a, b) => hueGap(a, b) > 0.08 && a.s > 0.1 && b.s > 0.1;
+
+const quietBeside = (color, reference) => (clashes(color, reference) ? capSaturation(color.h, color.s * 0.4, color.l) : color);
 
 function paletteParams(r, style) {
   const duvetMood = weightedPick(r, style === 'bunk' ? DUVET_MOODS.bunk : DUVET_MOODS.default);
@@ -502,13 +503,17 @@ function paletteParams(r, style) {
   const accent = besideDuvet(accentColor(r, duvet), duvet);
   const accentMode = pickIndex(HARMONY_MODES, r.next());
   const upholsteryMood = weightedPick(r, UPHOLSTERY_MOODS);
-  const upholstery = noPaler(quietBeside(apart(fabricColor(r, { mood: upholsteryMood }), duvet), duvet), MAX_UPHOLSTERY_LIGHTNESS);
+  const upholsteryBase = apart(fabricColor(r, { mood: upholsteryMood }), duvet);
+  const clash = clashes(upholsteryBase, duvet);
+  const duvetLouder = clash && duvet.s > upholsteryBase.s;
+  const shownDuvet = clash ? capSaturation(duvet.h, duvet.s * (duvetLouder ? 0.4 : 0.6), duvet.l) : duvet;
+  const upholstery = noPaler(duvetLouder ? upholsteryBase : quietBeside(upholsteryBase, duvet), MAX_UPHOLSTERY_LIGHTNESS);
   return {
     duvetMood,
     beddingTone,
     beddingColor: bedding.hex,
-    duvetColor: duvet.hex,
-    duvetSecondary: harmoniousSecondary(duvet, secondaryMode).hex,
+    duvetColor: shownDuvet.hex,
+    duvetSecondary: harmoniousSecondary(shownDuvet, secondaryMode).hex,
     accent: accent.hex,
     accentSecondary: harmoniousSecondary(accent, accentMode).hex,
     upholsteryColor: upholstery.hex,
@@ -580,7 +585,7 @@ function finishParams(r, style, f) {
     white: () => shade(swatch(FRAME_COLORS.white), jitter).hex,
     metal: () => shade(swatch(FRAME_COLORS.metal), jitter).hex,
   }[frameMode]();
-  const keepsWhite = frameMode === 'white' && style !== 'fourPoster';
+  const keepsWhite = frameMode === 'white';
   const frameColor = keepsWhite ? frameBase : noPaler(swatch(frameBase), MAX_FRAME_LIGHTNESS).hex;
   return {
     frameMode,
