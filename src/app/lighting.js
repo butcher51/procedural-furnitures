@@ -12,7 +12,7 @@ export const THEMES = {
     hemisphere: { sky: '#c9d0e6', ground: '#77726c', intensity: 1.05 },
     sun: { color: '#ffd9ae', intensity: 1.1 },
     glow: 1.7,
-    lampCandela: 3.2,
+    lampCandela: 2.4,
     gridLines: ['#7d7a75', '#76736e'],
   },
 };
