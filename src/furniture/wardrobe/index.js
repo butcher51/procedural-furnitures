@@ -74,7 +74,7 @@ function bodyLabel(p) {
 }
 
 function frontsFinishLabel(p) {
-  const base = { match: 'match body', painted: 'painted', accent: 'accent', metal: 'metal' }[p.frontFinish];
+  const base = { match: 'match body', painted: 'painted', accent: 'accent', metal: 'charcoal' }[p.frontFinish];
   return p.mirrorDoors !== 'none' ? `${base} · mirror` : base;
 }
 

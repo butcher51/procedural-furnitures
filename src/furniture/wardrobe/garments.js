@@ -13,6 +13,7 @@ export const EDGE_MARGIN = 0.03;
 export const PITCH_MARGIN = 0.003;
 export const MAX_YAW = 3;
 export const ACCENT_INDEX = 5;
+const TALL_RAIL = 1.2;
 
 export const GARMENT_KINDS = {
   shirt: { width: [0.4, 0.44], length: [0.7, 0.8], thickness: [0.015, 0.025] },
@@ -118,7 +119,8 @@ export function layoutRail(r, rails, { mood = 'lived', density = 0.7, sortBy = '
   let used = 0;
   return rails.map((rail) => {
     const span = rail.to - rail.from - 2 * EDGE_MARGIN;
-    const fits = Object.fromEntries(Object.entries(weights).filter(([kind, w]) => w > 0 && GARMENT_KINDS[kind].length[0] <= maxLength(rail)));
+    const roomy = maxLength(rail) >= TALL_RAIL;
+    const fits = Object.fromEntries(Object.entries(weights).filter(([kind, w]) => w > 0 && GARMENT_KINDS[kind].length[0] <= maxLength(rail)).map(([kind, w]) => [kind, roomy && (kind === 'dress' || kind === 'coat') ? w * 3 : w]));
     if (span < 0.05 || Object.keys(fits).length === 0) return [];
     const target = density * span;
     let extent = 0;

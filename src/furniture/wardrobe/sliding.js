@@ -113,7 +113,7 @@ function barnPanel(front, p, mats) {
     const high = front.y1 - 0.12;
     const x0 = front.x0 + 0.03;
     const x1 = front.x1 - 0.03;
-    const brace = (a, b) => parts.push(beam(a, b, BRACE_THICKNESS, BRACE_WIDTH, 0.003, mats.front));
+    const brace = (a, b) => parts.push(beam(a, b, BRACE_THICKNESS, BRACE_WIDTH, 0.003, mats.body ?? mats.front));
     brace(v3(x0, low, zb), v3(x1, low, zb));
     brace(v3(x0, high, zb), v3(x1, high, zb));
     brace(v3(x0, low, zb), v3(x1, high, zb));

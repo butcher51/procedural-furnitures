@@ -1,5 +1,5 @@
 import { FRAME_COLORS, hsl, pickLeather, pickWood } from '../../core/color.js';
-import { accentColor, capSaturation, fabricColor, oklch, paintColor, shade, swatch } from '../../core/palette.js';
+import { accentColor, capSaturation, fabricColor, harmoniousSecondary, oklch, paintColor, shade, swatch } from '../../core/palette.js';
 import { lerp } from '../../core/math.js';
 import { rollCycle, rollStyle, weightedPickAt as pickU } from '../../core/rng.js';
 import { foldRoles, keyColor, keyKind, roleKey as key, usedRoleKeys } from '../../core/roles.js';
@@ -78,7 +78,7 @@ function generateShape(g, style, look) {
     const slab = topKind === 'flush' || topKind === 'overhang';
     const crowned = topKind === 'cornice' || topKind === 'pediment';
     const armoire = style === 'armoire';
-    const pedimentRise = topKind === 'pediment' ? Math.min(lerp([0.06, 0.15], uRise), MAX_TOTAL_HEIGHT - PEDIMENT_SHOULDER - height) : 0;
+    const pedimentRise = topKind === 'pediment' ? Math.min(lerp([0.1, 0.18], uRise), MAX_TOTAL_HEIGHT - PEDIMENT_SHOULDER - height) : 0;
     return {
       leafCount,
       unitWidth,
@@ -213,21 +213,23 @@ function generateFronts(g, style, look, shape, base) {
     const frontThickness = lerp([0.018, 0.024], uThick);
     const doorFrameRange = look === 'flush' ? [0.018, 0.03] : look === 'shoji' ? [0.035, 0.045] : [0.05, 0.08];
     let doorStyle = pickU(uDoorStyle, DOOR_STYLE[look]);
-    const insertKind = doorStyle === 'insert' ? pickU(uInsert, INSERT_KIND[look] ?? { none: 1 }) : 'none';
+    const rolledInsert = doorStyle === 'insert' ? pickU(uInsert, INSERT_KIND[look] ?? { none: 1 }) : 'none';
+    const insertKind = rolledInsert;
     const drawerStyle = ['shaker', 'classic', 'provincial'].includes(look) ? pickU(uDrawerStyle, { framed: 0.6, slab: 0.4 }) : 'slab';
     const common = {
       construction, gap, edge, reveal, frameWidth: Math.max(lerp([0.018, 0.025], uFrame), shape.panel), frontThickness, frontBevel: lerp([0.003, 0.005], uBevel),
-      insertKind, drawerStyle, doorFrameWidth: lerp(doorFrameRange, uDoorFrame), grainMode: look === 'midcentury' ? pickU(uGrainMode, { continuous: 0.7, classic: 0.3 }) : 'classic',
+      insertKind, drawerStyle, doorFrameWidth: lerp(doorFrameRange, uDoorFrame), grainMode: 'classic',
     };
     if (sliding) {
-      const mirrored = look === 'flush' && insertKind === 'mirror';
+      const mirrored = look === 'flush' && rolledInsert === 'mirror';
       const slideOpen = look !== 'barn' && !mirrored && uSlide < SLIDE_CHANCE ? lerp([0.35, 0.8], uOpen) : 0;
       const split = look === 'flush' ? pickU(uPaneSplit, PANE_SPLIT) : [1];
       const latticeCols = look === 'shoji' ? 2 + Math.min(1, Math.floor(uColumns * 2)) : 0;
       const latticeRows = look === 'shoji' ? 4 + Math.min(2, Math.floor(uRows * 3)) : 0;
+      const shown = slideOpen > 0 && rolledInsert !== 'paper' ? 'none' : rolledInsert;
       let paneMaterials = split.map(() => 'front');
-      if (insertKind !== 'none' && look === 'flush') {
-        if (split.length === 1) paneMaterials = [uPaneMat < 0.5 ? 'insert' : 'front'];
+      if (shown !== 'none' && look === 'flush') {
+        if (split.length === 1) paneMaterials = ['insert'];
         else if (split.length === 2) paneMaterials = split[0] >= split[1] ? ['front', 'insert'] : ['insert', 'front'];
         else paneMaterials = ['front', 'insert', 'front'];
       }
@@ -235,6 +237,7 @@ function generateFronts(g, style, look, shape, base) {
       return {
         ...NEUTRAL_FRONTS,
         ...common,
+        insertKind: shown,
         template: 'SL',
         doorStyle,
         mirrorDoors: mirrored ? 'panes' : 'none',
@@ -265,9 +268,11 @@ function generateFronts(g, style, look, shape, base) {
     const partial = { ...shape, ...base, ...common, style, look, template, plan, doorStyle };
     const openBay = wardrobeLayout(partial).layout.open.length > 0;
     if (openBay) mirrorDoors = 'none';
+    const hiddenInsert = (openBay && insertKind !== 'paper') || (mirrorDoors === 'centre' && insertKind !== 'mirror');
     const hatShelf = openBay && uHat < 0.5;
     return {
       ...common,
+      insertKind: hiddenInsert ? 'none' : insertKind,
       template,
       plan,
       topRow,
@@ -294,7 +299,7 @@ function generateFronts(g, style, look, shape, base) {
 }
 
 const HANDLE_WEIGHTS = {
-  modern: { bar: 0.45, groove: 0.25, cutout: 0.15, none: 0.15 },
+  modern: { bar: 0.55, groove: 0.15, cutout: 0.25, none: 0.05 },
   midcentury: { lip: 0.35, bar: 0.3, knob: 0.2, tab: 0.15 },
   shaker: { knob: 0.6, bar: 0.2, ring: 0.2 },
   classic: { knob: 0.4, ring: 0.3, bar: 0.3 },
@@ -327,11 +332,11 @@ function generateHardware(g, style, look, hasFronts) {
       barLength: lerp(longBars ? [0.29, 0.61] : [0.16, 0.29], uBar),
       barProfile: longBars ? pickU(uProfile, { square: 0.4, round: 0.6 }) : 'round',
       knobDiameter: lerp([0.032, 0.042], uKnob),
-      ringDiameter: lerp([0.04, 0.055], uRing),
+      ringDiameter: lerp([0.05, 0.065], uRing),
       projection: projectionRange ? lerp(projectionRange, uProj) : 0,
       cupWidth: lerp([0.076, 0.096], uCupWidth),
-      cutoutWidth: lerp([0.1, 0.16], uCutW),
-      cutoutHeight: lerp([0.03, 0.04], uCutH),
+      cutoutWidth: lerp([0.14, 0.2], uCutW),
+      cutoutHeight: lerp([0.035, 0.045], uCutH),
       lipFraction: 1,
       tabLength: lerp([0.05, 0.075], uTab),
       doorInset: lerp([0.035, 0.06], uInset),
@@ -380,9 +385,11 @@ const HARDWARE_WEIGHTS = {
   barn: { black: 1 },
 };
 const CONTRAST_SWAP = { black: ['metal', 'white', 'brass'], metal: ['black', 'brass', 'white'], brass: ['black', 'white', 'metal'], white: ['black', 'metal', 'brass'], wood: ['brass', 'black', 'white', 'metal'], leather: ['brass', 'black', 'white', 'metal'] };
-const MIN_HARDWARE_CONTRAST = 0.25;
+const MIN_HARDWARE_CONTRAST = 0.3;
 const PALE_BODY = 0.75;
-const GRAIN_WEIGHTS = { fine: 0.25, plain: 0.65, bold: 0.1 };
+const MIN_FRONT_LIGHTNESS = 0.35;
+const MIN_FRONT_GAP = 0.1;
+const GRAIN_WEIGHTS = { fine: 0.3, plain: 0.7 };
 
 function frontFinishWeights(look, bodyFinish) {
   const wood = bodyFinish === 'wood';
@@ -437,7 +444,7 @@ function generateFinish(g, ctx) {
   const metal = key('metal', FRAME_COLORS.metal);
   const decor = fronts.interiorVisible ? key('decor', '#ffffff') : null;
   const paintSheen = 0.45 + f.uSheen * 0.35;
-  const mirrorHex = shade(swatch(FRAME_COLORS.metal), 0.1 + (f.uMirror - 0.5) * 0.06).hex;
+  const mirrorHex = shade(swatch(FRAME_COLORS.metal), 0.22 + (f.uMirror - 0.5) * 0.06).hex;
   const empty = {
     bodyFinish: 'none', frontFinish: 'none', crownFinish: 'match', hardwareFinish: 'none', baseFinish: 'none', rackFrameFinish: 'none', railFinish: 'none',
     rackShelfFinish: 'none', mirrorColor: null, bodyColor: null, frontColor: null, crownColor: null, hardwareColor: null, baseColor: null, insertColor: null,
@@ -483,9 +490,24 @@ function generateFinish(g, ctx) {
   const frontFinish = pickU(f.uFront, frontFinishWeights(look, bodyFinish));
   let crownFinish = bodyFinish === 'painted' ? pickU(f.uCrown, { wood: 0.4, match: 0.6 }) : 'match';
   const bodyKey = bodyFinish === 'wood' ? key('wood', woodHex) : key('solid', palette.paint);
-  const accentHex = bodyFinish === 'painted' ? shade(swatch(palette.paint), -0.18).hex : palette.accent;
-  const metalFront = f.uMetal < 0.5 ? black : metal;
-  const frontKey = { match: bodyKey, painted: key('solid', palette.paint), accent: key('solid', accentHex), metal: metalFront }[frontFinish];
+  const bodyL = oklch(keyColor(bodyKey)).L;
+  const apartFromBody = (c) => Math.abs(oklch(c.hex).L - bodyL) >= MIN_FRONT_GAP;
+  const legible = (hex, apart) => {
+    let c = swatch(hex);
+    if (c.l < MIN_FRONT_LIGHTNESS) c = swatch(shade(c, MIN_FRONT_LIGHTNESS - c.l).hex);
+    if (!apart || apartFromBody(c)) return c.hex;
+    const sign = bodyL >= 0.6 ? -1 : 1;
+    for (const direction of [sign, -sign]) {
+      for (let step = 1; step <= 8; step++) {
+        const moved = swatch(shade(c, direction * 0.05 * step).hex);
+        if (moved.l >= MIN_FRONT_LIGHTNESS && apartFromBody(moved)) return moved.hex;
+      }
+    }
+    return c.hex;
+  };
+  const accentHex = legible(bodyFinish === 'painted' ? shade(swatch(palette.paint), bodyL < 0.45 ? 0.2 : -0.18).hex : palette.accent, true);
+  const barnFront = key('solid', shade(swatch(FRAME_COLORS.black), 0.38).hex);
+  const frontKey = { match: bodyKey, painted: key('solid', legible(palette.paint, bodyFinish === 'painted')), accent: key('solid', accentHex), metal: barnFront }[frontFinish];
   const crownKey = crownFinish === 'wood' ? key('wood', woodHex) : bodyKey;
   const hardwareKinds = fronts.hasFronts && hardware.drawerHandle !== 'none' && hardware.drawerHandle !== 'cutout' && hardware.drawerHandle !== 'groove';
   const leatherBase = swatch(f.leather.hex);
@@ -512,7 +534,7 @@ function generateFinish(g, ctx) {
   const cane = capSaturation(0.11, 0.32, 0.7 + (f.uInsert - 0.5) * 0.08).hex;
   const paper = shade(swatch(FRAME_COLORS.white), -0.04).hex;
   const insertKey = {
-    cane: key('cane', cane), accent: key('solid', palette.accent), paint: key('solid', palette.paint), paper: key('paper', paper), mirror: key('mirror', mirrorHex), none: null,
+    cane: key('cane', cane), accent: key('solid', harmoniousSecondary(swatch(palette.paint), 'analogous').hex), paint: key('solid', palette.paint), paper: key('paper', paper), mirror: key('mirror', mirrorHex), none: null,
   }[fronts.insertKind];
   const mirrorKey = fronts.mirrorDoors !== 'none' ? key('mirror', mirrorHex) : null;
   const rolled = { body: bodyKey, front: frontKey, hardware: hardwareKey, crown: crownKey, base: baseKey, insert: insertKey, mirror: mirrorKey, frame: null, rail: null, shelf: null, decor };

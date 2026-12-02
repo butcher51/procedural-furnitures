@@ -114,9 +114,10 @@ export function mirrorIndex(p, layout, field) {
   if (p.mirrorDoors !== 'one' && p.mirrorDoors !== 'centre') return -1;
   const tall = layout.fronts.filter((f) => f.kind === 'door' && f.y1 - f.y0 > 0.6 * (field.y1 - field.y0));
   if (!tall.length) return -1;
+  const drawersRight = layout.fronts.some((f) => f.kind === 'drawer' && f.x0 + f.x1 > 0);
   const pick = p.mirrorDoors === 'centre'
     ? tall.reduce((best, f) => (Math.abs(f.x0 + f.x1) < Math.abs(best.x0 + best.x1) ? f : best))
-    : tall.reduce((best, f) => (f.x1 > best.x1 ? f : best));
+    : tall.reduce((best, f) => ((drawersRight ? f.x0 < best.x0 : f.x1 > best.x1) ? f : best));
   return pick.index;
 }
 
