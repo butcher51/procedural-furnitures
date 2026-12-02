@@ -5,7 +5,10 @@ Each task is sized for one agent run and can become a GitHub issue for `claude-o
 
 ## Status (2026-12-02)
 
-- M5 wave 3 on `wave3-integration`: lamp, plant, rug, wardrobe registered (Shift+1–4 keys); kit K1–K4, T1 tests and U1 app (shared lamp PointLight, `view.soloElevation`, evening theme `theme=evening`) merged; 591 tests green; invariants 6500/6500 over 13 types; wave-1 and wave-2 geometry digests (now Node-version independent) unchanged. Visual review passed: lamp r2, rug r3, plant r3, wardrobe r2, U1 r2. /code-review findings addressed (hash-digest strength and shared `hash01` left open). ★ Wave-3 gate pending on the PR.
+- M5 done. ★ Wave 3 approved (PR #15, merged 2026-12-02). Before merge, CI on Node 22 caught wave-1 digest mismatches: three's extrude UV generator flipped projection on 45° outline segments between Node 22 and 24; `extrudeUp`/`extrudeProfile` now use `stableUVGenerator` (1 µm tie band) and the wave-1/2 baselines were regenerated (UV-only changes on some stools, tables, sofas, beds; Node 22 and 24 digests identical).
+- Registered types: chair, stool, table, bench, sofa, shelf, cabinet, desk, bed, lamp, plant, rug, wardrobe (+ All view).
+- Next (not started): M6 ensembles, M7 immersive showroom, or a polish pass over the deferred issues.
+- M5 wave 3 on `wave3-integration`: lamp, plant, rug, wardrobe registered (Shift+1–4 keys); kit K1–K4, T1 tests and U1 app (shared lamp PointLight, `view.soloElevation`, evening theme `theme=evening`) merged; 591 tests green; invariants 6500/6500 over 13 types; wave-1 and wave-2 geometry digests (now Node-version independent) unchanged. Visual review passed: lamp r2, rug r3, plant r3, wardrobe r2, U1 r2. /code-review findings addressed (hash-digest strength and shared `hash01` left open).
 
 ## Status (2026-11-18)
 
@@ -41,7 +44,7 @@ Each task is sized for one agent run and can become a GitHub issue for `claude-o
 - **Rug (wave 3, `reviews/rug-3.md`):** faint shag fan at solo size (snap #19, #29); serged shag band reads slightly as a tray; dot grid cut into half-dots at the field edge (fresh2 #45); fine lattices fade in far rows.
 - **Plant (wave 3, `reviews/plant-3.md`):** saguaro arm through a neighbouring body (fresh2 #24); two touching parallel cactus columns (fresh2 #11, #37); monstera `open` still upright with edge-on leaves; tall fiddle/monstera in shallow bowls top-heavy; small notches inside rolled rims; pearl mounds use heart leaves; light `fresh` greens slightly dusty; palm build time ≈ 5 ms p50 in Node (over the 4 ms median budget, browser timing pending); app header shows the raw style id ("sword").
 - **Wardrobe (wave 3, `reviews/wardrobe-2.md`):** dark walnut `plain` grain still swirls on 1.8 m doors (force `fine` or lower contrast on dark wood); barn "charcoal" renders as a light cool grey; faint door detail and small grey knobs on very dark matching paint (snap #23); tall narrow open bays half empty (fresh2 #17); large mirror panes flat pale grey (optional highlight band).
-- **App (wave 3, `reviews/u1-2.md`):** small pure-white patch on plinth tops behind table lamps in evening (lower evening `lampCandela` to ~2.4, faster decay, or evening-only tone mapping); hash digests compare per-attribute sums with tolerance (could add more weighted sums); `hash01` duplicated in core soft.js, rug and plant (promote to core rng); unused exports `PATTERN_KIND_CAP`, `RESERVED_PATTERN_KINDS`, `FOLIAGE_FAMILIES`, `stage.theme`.
+- **App (wave 3, `reviews/u1-2.md`):** small pure-white patch on plinth tops behind table lamps in evening (lower evening `lampCandela` to ~2.4, faster decay, or evening-only tone mapping); hash digests compare per-attribute sums with tolerance (could add more weighted sums); `hash01` duplicated in core soft.js, rug and plant (promote to core rng); unused exports `PATTERN_KIND_CAP`, `RESERVED_PATTERN_KINDS`, `FOLIAGE_FAMILIES`, `stage.theme`; same engine-dependent UV tie-break still in `rug/build.js` (direct `ExtrudeGeometry`, pass `stableUVGenerator`) and `boxProjectUVs` (bench cushions, exact `>=` on face normals).
 
 ## M0 — Bootstrap
 
@@ -124,7 +127,7 @@ wardrobe 0.5, rug caps 2.00 × 2.80 / ⌀ 2.20, scope trims as listed, wardrobe 
 | 5.8 | U1 app: shared PointLight + `lightSources`, `soloElevation`, evening theme toggle | ui-engineer | 5.2 |
 | 5.9 | Generators: lamp, plant, rug, wardrobe | generator-engineer | 5.4–5.7 |
 | 5.10 | Visual review loop per type (≤ 3 rounds) | visual-reviewer ↔ generator-engineer | 5.9 |
-| 5.11 | ★ Human approval of wave 3 | you | 5.10 |
+| 5.11 | ★ Human approval of wave 3 (approved, PR #15) | you | 5.10 |
 
 ## M6 — Ensembles
 
