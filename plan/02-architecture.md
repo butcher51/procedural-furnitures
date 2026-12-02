@@ -23,7 +23,9 @@ src/
     geometry.js         edgeRadius, puffy, strut, tube, extrudeUp, superellipseShape,
                         roundedDiscGeometry, bentBandGeometry, normalizeUVs, lathe helpers
     supports.js         legAnchors, buildLegs, buildCurvyLegs, pedestal, runners, trestle
-    fronts.js           drawers, doors, handles (wave 2)
+    fronts.js           drawers, doors, handles (wave 2); doorY / barMax, frontMats, solveSliding (wave 3)
+    casework.js         buildCaseBase: legs, frameLegs, plinth, skirt, bun, panelEnds (wave 3, from cabinet)
+    roles.js            role keys → materials, foldRoles (wave 3, from cabinet)
     soft.js             pillow, drapeSheet (soft goods, wave 2)
     fill.js             decor vocabulary: paintVertices, bookGeometry, DECOR, layoutShelfContents, buildDecor (wave 2)
     merge.js            mergeByMaterial (vertex-colour rule), disposeObject
