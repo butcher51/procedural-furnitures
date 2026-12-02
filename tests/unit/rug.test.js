@@ -60,7 +60,7 @@ test('rug: size, edge and layout ranges follow the spec', () => {
     if (p.kind === 'round' || p.kind === 'oval') assert.ok(p.edgeKind !== 'fringe' && p.edgeKind !== 'tassels', `${p.seed} curved fringe`);
     if (p.borderWidth > 0) {
       assert.ok(p.borderWidth >= 0.06 && p.borderWidth <= 0.3 + 1e-9);
-      assert.ok(p.fieldHz >= (p.kind === 'round' ? 0.3 : 0.2) - 1e-9, `${p.seed} fieldHz ${p.fieldHz}`);
+      assert.ok(p.fieldHz >= (p.kind === 'round' ? 0.3 : p.length / p.width >= 2.5 ? 0.13 : 0.2) - 1e-9, `${p.seed} fieldHz ${p.fieldHz}`);
     }
     assert.ok(p.carveDepth <= Math.max(0, p.thickness - 0.006) + 1e-9);
     assert.ok(p.thickness + p.sergeLift + p.bindingLift + p.pileJitter <= 0.061, `${p.seed} too tall`);
@@ -198,6 +198,42 @@ test('rug: rugOutline exposes the analytic outline', () => {
   const outline = rugOutline(p);
   assert.equal(outline.hx, p.hx);
   assert.equal(outline.shape, p.outlineShape);
+});
+
+test('rug: narrow Persian runners keep a border and a fringe', () => {
+  const runners = all.filter((p) => p.style === 'persian' && p.kind === 'runner');
+  assert.ok(runners.length > 20);
+  for (const p of runners) {
+    assert.ok(p.borderWidth >= 0.06, `${p.seed} border ${p.borderWidth}`);
+    assert.equal(p.edgeKind, 'fringe');
+  }
+});
+
+test('rug: oval and round Persians carry one centred medallion', () => {
+  for (const p of all.filter((q) => q.fieldMotif === 'medallion' && (q.kind === 'oval' || q.kind === 'round'))) assert.equal(p.medallionRepeat, 1);
+});
+
+test('rug: Persian motif colours keep a lightness gap from the border', () => {
+  for (const p of all.filter((q) => q.style === 'persian')) {
+    for (const hex of [p.motifColor2, p.motifColor3]) assert.ok(Math.abs(hexToHsl(hex).l - hexToHsl(p.borderColor).l) >= 0.11, `${p.seed} ${hex}`);
+  }
+});
+
+test('rug: shag rings gain vertices along straight sides and shag stays off the floor tone', () => {
+  const shag = all.filter((p) => p.style === 'shag');
+  assert.ok(shag.length > 100);
+  for (const p of shag) {
+    assert.ok(hexToHsl(p.fieldColor).l <= 0.71, `${p.seed} pale shag`);
+    assert.ok(p.pileJitter >= 0.25 * p.thickness - 1e-4);
+  }
+  const rect = shag.find((p) => p.kind === 'rect' && p.length > 1.5);
+  const ring = rugOutlinePoints(rect).points;
+  const along = ring.filter((q) => Math.abs(q[1] - rect.hz) < 1e-6).length;
+  assert.ok(along >= rect.length / 0.08, `${along} points on the long side`);
+});
+
+test('rug: rings only appear on round rugs', () => {
+  for (const p of all.filter((q) => q.fieldMotif === 'rings')) assert.equal(p.kind, 'round');
 });
 
 test('rug: describe lists every section', () => {
