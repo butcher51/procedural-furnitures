@@ -13,7 +13,7 @@ Source of truth for architecture: `plan/02-architecture.md`. This skill is the c
 |---|---|
 | `src/core/rng.js` | `hashString`, `mulberry32`, `createRng`, `createGroupedRng`, `weightedPick`, `weightedShuffle`, `rollCycle`, `rollStyle` |
 | `src/core/color.js` | `hsl`, `WOOD_TONES` (chair, frozen), `WOODS`, `STONE_TONES`, `FRAME_COLORS`, `pickWood`, `LEATHERS`, `pickLeather` |
-| `src/core/palette.js` | `oklch`, `chromaLimit`, `CHROMA_LIMITS`, `colourIsCalm`, `capSaturation`, `muted`, `LIGHTNESS_BOUNDS`, `fabricColor`, `FABRIC_MOODS`, `fabricHue`, `paintColor`, `PAINTS`, `accentColor`, `harmoniousSecondary`, `HARMONY_MODES`, `shade`, `swatch`, `hexToHsl` |
+| `src/core/palette.js` | `oklch`, `chromaLimit`, `CHROMA_LIMITS`, `colourIsCalm`, `capSaturation`, `muted`, `LIGHTNESS_BOUNDS`, `fabricColor`, `FABRIC_MOODS`, `fabricHue`, `paintColor`, `PAINTS`, `FOLIAGE`, `FOLIAGE_FAMILIES`, `FOLIAGE_JITTER`, `pickFoliage`, `warmWhite`, `accentColor`, `harmoniousSecondary`, `HARMONY_MODES`, `shade`, `swatch`, `hexToHsl`, `hexToRgb` |
 | `src/core/geometry.js` | `edgeRadius`, `puffy`, `strut`, `tube`, `roundedDiscGeometry`, `extrudeUp`, `superellipseShape`, `bendZ`, `bentBandGeometry`, `normalizeUVs`, `beam`, `extrudeProfile`, `endPanelShape`, `latheSolid`, `boxProjectUVs` |
 | `src/core/layout.js` | `splitSpan` |
 | `src/core/supports.js` | `legAnchors`, `rowAnchors`, `buildLegs`, `legLines`, `pointOnLeg`, `LEG_PROFILES`, `bentwoodFoot`, `buildCurvyLegs`, `buildStretchers`, `buildApron`, `buildPedestal`, `buildTrestle`, `turnedPost`, `buildFeet`, `buildFramedPanel` |
@@ -21,14 +21,14 @@ Source of truth for architecture: `plan/02-architecture.md`. This skill is the c
 | `src/core/handles.js` | Handle library: `HANDLE_KINDS`, `HANDLE_DEFAULTS`, `normalizeHandle`, `handleTris`, `buildHandle`, `RING_DROP` |
 | `dev/fronts.html` | Fronts board: cabinet templates per form and style, desk pedestals / apron row / hung box, every handle kind. `node scripts/fronts-board.mjs [--out out/fronts-board.png] [--only TV] [--cols 3 --w 560 --h 420]`; fixtures in `tests/helpers/front-plans.js` |
 | `scripts/geometry-hash.mjs` | W6 wave-1 regression gate: hashes params + merged geometry (per material: position, normal, uv, grain, color, tris) of chair/stool/table/bench/sofa seeds 1–200, each also with a re-roll map (style 0–6 + random groups). `--check` diffs against `tests/golden/wave1-geometry-hashes.json`; without it, rewrites the file (only for an intentional wave-1 look change, in the same PR). `tests/unit/wave1-geometry-hash.test.js` runs it in `npm test` |
-| `src/core/materials.js` | `createMaterials({ textureFactory })`, `canvasPatternTexture`, ref-counted pattern texture cache |
+| `src/core/materials.js` | `createMaterials({ textureFactory })`, `withGlow`, `asFloorLayer`, `canvasPatternTexture`, ref-counted pattern texture cache |
 | `src/core/patterns.js` | Shader patterns: `PATTERN_KINDS`, `PATTERN_KINDS_SPEC`, `WOOD_GRAINS`, `normalizePattern`, `patternMaterial`, `applyPattern`, `injectPattern`, `patternUniforms`, `patternColours`, `woodPattern`, `grainAlong`, `autoGrainAxis`, `writeGrain`, `writeAutoGrain`, `transformGrain`, `usesGrain` |
 | `src/core/merge.js` | `groupParts`, `mergeByMaterial`, `shadowMaskDepthMaterial`, `fillMissingAttributes`, `disposeObject` |
 | `src/core/soft.js` | Soft goods: `pillow`, `pillowTriangles`, `drapeSheet`, `DRAPE_RES`, `DRAPE_TRI_CAP` |
 | `src/core/fill.js` | Decor vocabulary (W5): `DECOR_KINDS`, `DECOR`, `CONTENT_TRIS`, `paintVertices`, `bookGeometry`, `bookFace`, `layoutShelfContents`, `SHELF_MOODS`, `buildDecor`, `decorFootprint`, `decorTriangles`, `countDecor` |
 | `dev/soft.html` | Soft goods and decor board: `drapeSheet` over 0.9/1.4/1.6/1.8 mattresses (drape, tuck, taper), runner and folded throws, pillow variants, filled bookcases (library/styled/sparse, cube bins) and desk props. `node scripts/soft-board.mjs [--out out/soft-board.png] [--rows 0,3]` |
 | `dev/patterns.html` | Pattern board (every kind on boxes, cylinder, cushion, sofa block, wood bench/table/frame) at close-up, item and grid distance. `node scripts/pattern-board.mjs [--out out/pattern-board.png] [--parts 5]`; `--perf chair,sofa` measures full grids with and without patterns |
-| `src/core/item.js` | `itemSeed`, `generateItem(def, sceneSeed, n, rerolls, dna)`, `buildItem(def, params, kit)`, `rerollableGroups`, `fixedGroups`, `groupApplies(def, groupId, params)`, `canRoll(def, groupId, params)`, `shortcutGroups(def)` (C/S key targets) |
+| `src/core/item.js` | `itemSeed`, `generateItem(def, sceneSeed, n, rerolls, dna)`, `buildItem(def, params, kit)`, `rerollableGroups`, `fixedGroups`, `groupApplies(def, groupId, params)`, `canRoll(def, groupId, params)`, `shortcutGroups(def)` (C/S key targets), `cycledGroup(def)` (V8) |
 | `src/core/kit.js` | `createKit({ textureFactory })` → `{ materials }` |
 | `src/furniture/registry.js` | `register`, `get`, `has`, `list`; one import + `register()` line per type |
 | `src/furniture/chair/` | Reference plugin: `index.js` (definition), `params.js`, `build.js` |
@@ -46,7 +46,8 @@ Generators import geometry/support helpers directly from `src/core/*`; `kit` car
   - thin repeated bars (slats, back boards, rails, aprons, cleats, square stretchers, trestle members, arm boards): `beam` (2 steps, 44 tris);
   - `puffy` with 1 segment is not allowed. The chair keeps 2-segment `puffy` slats (golden test).
 - Cylinders 4–12 sides; flat round tops and discs larger than ⌀ 0.8 m may use 16.
-- Material roles (R5): at most 4 per item, listed in the spec with the item-wide maximum. Parts sharing a colour share one material instance.
+- R3a (V7): parts that **are** the silhouette may use more samples: flat plan outlines lying on the floor (rug) circle / ellipse 40, stadium 36, pebble 56, roundRect corners 2 / 4 / 8 steps by corner radius; lamp shades and shells ⌀ ≥ 0.30 16 sides (12 below); pleated shells `2·count`, count ≤ 18; fluted pots / ribbed cactus `4·count` ≤ 48 (flute), `2·count` ≤ 24 (pleat); square pots (squircle sweep) 16; lamp discs ⌀ ≥ 0.30 16. Rug fringe strands as 5-tri roof prisms and plant leaves as thin unbevelled blades are accepted R3 readings. Ordinary parts keep R3.
+- Material roles (R5): at most 4 per item, listed in the spec with the item-wide maximum. Parts sharing a colour share one material instance. Plus at most one `emissive` role (V2), which is never folded into another role.
 - Grid cells are square (R4); each type keeps its own `cell.spacing`. `cell.spacingZ` is reserved for wave 2.
 - Leg params (R6): `legCount` (0 for supports built another way, never 1 for new types, 2 only for the sled branch on purpose), `legThickness` (top diameter), `legSides` (4–8), `legTaper` (bottom ÷ top radius), `legSplay` (foot offset; clamp `legSplay ≤ 0.35 × legHeight`), `legHeight` (= `fp.top`), `legInset`. Branch on the support kind before calling `buildLegs`; pass an explicit leg object when the type lacks a field a branch reads. Stretcher/footrest kinds: `'none' | 'ring' | 'perimeter' | 'h' | 'ends' | 'cross'`.
 - Core vs local (R7): a helper goes into `src/core` when two wave-1 types use it or it fixes a cross-type convention; otherwise it lives in the generator folder until the architect promotes it.
@@ -84,6 +85,13 @@ export default {
 | `build(params, kit)` | Pure. Returns an array of `Object3D` parts in item space. No randomness. |
 | `describe(params)` | `{ sections: [{ group, rows: [[label, value]] }], swatches: [hex] }`. `value` is a string or `{ swatches: [hex] }`. |
 | `surfaces(params)` | Optional (W5), pure: the `Surface` records the type puts decor on, `{ id, x0, x1, y, clear, zBack, zFront, back, top? }` in item space (`clear` = free height above `y`; `back` = something to lean a picture frame on; `top` = display surface, objects and short stacks only). Usually the generator-local `bays(p)` / `propZones(p)`. When present (or when any part is a `buildDecor` mesh) the invariant sweep runs `decorSupported` and `decorInside` (`tests/helpers/invariants.js`): every decor mesh's surface must equal one of `surfaces(params)` by id, every record's bottom must be within 1 mm of its support, every decor vertex inside its surface box (±1 mm). Don't transform `buildDecor` meshes: they are built in item space. |
+| `kinds` / `cycled` | Optional, at most **one** extra cycled group per type (W1, V8). `kinds: { id: w }` (weights sum to 1) is the shorthand for a group `kind` with fixed weights (cabinet, plant, rug). `cycled: { id, byStyle: { [style]: { [value]: w } } }` declares a cycled group whose weights depend on the style (wardrobe `look`); group id = field name, the group exists with `fields: [id]`. Never declare both. `generateParams` rolls it outside `g.roll` with `rollCycle(g, id, weights)`, `weights` = `definition.kinds` or `cycled.byStyle[style]`. Read it generically through `cycledGroup(def)` (`item.js`). A style re-roll keeps the cycle count and swaps the table (expected). |
+| `balance(params)` | Optional (V3), pure: `{ x, z }`, the analytic centre of mass in item space from a documented mass table in the generator (lamp arc). When present, the `stable` invariant tests it instead of the bbox centre. The type's own unit test checks that `balance` moves toward a heavier part when that part's mass grows (no constant returns). |
+| `lightSources(params)` | Optional (V3), pure: `[{ x, y, z, color, strength, range }]` in item space: bulb centre, hex colour (the type's own glow colour param, so the app never imports `warmWhite`), `strength` 0–1 (relative; the app maps it to candela per theme), `range` in m (`PointLight.distance`). The app uses the first entry only, on the selected item, through one shared `PointLight` that exists from boot (V2). `build` never adds lights. |
+| `view` | Optional (V3): `{ soloElevation }`, degrees above the horizon, used only by `frameObject` in solo view (default ≈ 24°). Rug: 50. |
+| `mixWeight` | Share of the All view (V14). Lamp 1, plant 1, rug 0.3, wardrobe 0.5; one number per type, never per style. |
+
+Not a contract member (V3): walk-through. When FPV collision lands (7.3), items whose merged bbox height is ≤ 0.08 m are walk-through (rugs, later doormats); there is no `walkable` flag. Display stands (V3, V10) carry `userData.display = true` on their **material** (and parts) and never share a material instance with other parts.
 
 ## Seeds and re-rolls
 
@@ -102,7 +110,8 @@ export default {
 | `weightedPick(r, weights)` | `weights` is `{ id: w }` or `[[value, w], …]`; one `r.next()`, cumulative in insertion order | Object keys come back as strings. Use it instead of ad-hoc threshold chains. |
 | `weightedShuffle(r, weights)` | Every value once, ordered by Efraimidis–Spirakis keys (`u^(1/w)`, one draw per entry, descending) | Weight-0 entries go last (still one draw each). |
 | `rollStyle(g, styles)` | Style for a modern grouped rng (R1). Re-roll 0 = `weightedPick` on the `style/0` stream (identical to `g.roll('style', (r) => weightedPick(r, styles))`). Re-rolls 1…k−1 visit every other style once, in a weighted-shuffle order from stream `${seed}/style/order`; re-roll k returns the base; then it cycles. | Call it outside `g.roll`, modern mode only. Re-roll 1 is never the base style, so the style change rate is 100 %. Implemented as `rollCycle(g, 'style', styles)` (identical streams). |
-| `rollCycle(g, groupId, weights)` | Any group cycled like `rollStyle`: base from `${seed}/${groupId}/0`, cycle order from `${seed}/${groupId}/order` | W1: at most one extra cycled group per type (cabinet `kind`, declared as `definition.kinds`). Same rules as `rollStyle`: outside `g.roll`, modern mode. |
+| `rollCycle(g, groupId, weights)` | Any group cycled like `rollStyle`: base from `${seed}/${groupId}/0`, cycle order from `${seed}/${groupId}/order` | W1 / V8: at most one extra cycled group per type, declared as `definition.kinds` (group `kind`, fixed weights: cabinet, plant, rug) or `definition.cycled = { id, byStyle }` (wardrobe `look`, weights per style). Same rules as `rollStyle`: outside `g.roll`, modern mode. |
+| `cycledGroup(def)` (item.js) | `{ id, byStyle, tables, weightsFor(params) } \| null`: the type's extra cycled group from `kinds` (`id: 'kind'`, `byStyle: null`, `tables: [kinds]`) or `cycled` (`tables` = every style's table) | `weightsFor(params)` reads only `params.style` and throws for a style without a table; pass `{ style }` inside `generateParams`. Declaring both `kinds` and `cycled` throws. Tests and app code iterate it instead of reading `definition.kinds`. |
 
 ## Helper catalogue
 
@@ -118,7 +127,9 @@ export default {
 | `colourIsCalm(hex)` (palette) | `true` when OKLCH chroma ≤ `chromaLimit(hue)` | The enforced rubric: `tests/unit/colour-calm.test.js` checks every `#rrggbb` string in params and every material colour over 500 seeds per type. |
 | `capSaturation(h, s, l)` / `muted(h, s, l)` (palette) | Swatch `{ h, s, l, hex }` / its hex, with l clamped to `LIGHTNESS_BOUNDS` [0.18, 0.9] and s lowered (binary search) until chroma ≤ 0.92 × limit | Hue-aware: green/cyan/blue/violet lose far more saturation than earth/rose. Never raises s. Use it for any derived colour you compute yourself. |
 | `fabricColor(r, { mood = 'muted' })` (palette) | Calm fabric swatch; moods `neutral` / `muted` / `bold` (`FABRIC_MOODS`) | Exactly 3 draws (hue, s, l). Hue goes through `fabricHue`, which under-weights green and magenta. |
-| `paintColor(r)` (palette) | `{ name, h, s, l, hex }` from the curated `PAINTS` (sage, olive, forest, slate blue, navy, powder blue, teal, dusty rose, oxblood, terracotta, ochre, cream, putty, charcoal, plum) | Exactly 3 draws (weighted pick, h ± 0.012, l ± 0.04). |
+| `paintColor(r, { weights } = {})` (palette) | `{ name, h, s, l, hex }` from the curated `PAINTS` (sage, olive, forest, slate blue, navy, powder blue, teal, dusty rose, oxblood, terracotta, ochre, cream, putty, charcoal, plum) | Exactly 3 draws (weighted pick, h ± 0.012, l ± 0.04). Without `weights` it is the wave-2 code path (each paint's own `w`), byte-identical (unit test over 2,000 streams). `weights` = `{ name: w }` (missing names 0) picks only paints with w > 0, e.g. `{ terracotta: 1 }`; throws when none is positive. Never re-draw a picker until it fits (V5): use weights. |
+| `FOLIAGE` / `pickFoliage(r, { family })` (palette) | 12 tones `{ name, family, h, s, l }` in `FOLIAGE_FAMILIES`: `deep` (forest, jungle), `fresh` (leaf, spring), `grey` (sage, eucalyptus), `blue` (agave, glaucous), `moss` (moss, lichen), `variegation` (cream, lime) / `{ name, family, h, s, l, hex }` | Exactly 3 draws (`r.pick` within the family, h ± 0.01, l ± 0.04, `FOLIAGE_JITTER`). No `family`: every tone except `variegation`. Unknown family throws. Every tone over the full jitter passes `colourIsCalm` (unit test); leaf greens sit at ≈ 0.88–0.91 × the chroma limit, `grey` at ≈ 0.6 on purpose. Use `shade(leafColor, …)` for undersides. |
+| `warmWhite(kelvin)` (palette) | Hex of a warm lamp white: Tanner-Helland blackbody RGB mixed 55 % toward white | Pure, no draws. 1800–4000 K is calm as mixed and gets bluer monotonically with kelvin (unit test); outside that range, if the mix is not calm it is pushed further toward white (never `capSaturation`, which would clamp l to 0.9 and yellow near-whites). Store the hex in params (`glowColor`); the app takes light colour from `lightSources`. |
 | `accentColor(r, base)` (palette) | Pillow / stripe / trim swatch related to `base` (`analogous`, muted `complement`, `warm` ochre–rust, or `tonal`) | Exactly 3 draws. Saturation follows the base band (0.18–0.4); lightness moves away from the base for contrast. |
 | `harmoniousSecondary(primary, mode)` (palette) | Pattern secondary for `HARMONY_MODES` (`light`, `dark`, `complement`, `analogous`, `white`) | Pure, no draws. `complement` keeps s ≤ 0.9 × primary s (min 0.06, max 0.38), so a neutral primary gets a neutral complement. `primary` is any `{ h, s, l }`. |
 | `shade(base, dl, sScale = 1)` (palette) | `base` lighter/darker (and optionally desaturated), capped | Use for body/plinth/frame "match" colours instead of `hsl(hue, s·0.85, l − 0.12)`. For a frame that must read against painted slats use a large `dl` (≥ 0.2) or a different source. |
@@ -184,8 +195,17 @@ export default {
 - `frame(color, finish)` — `finish === 'metal'` → roughness 0.35, metalness 0.6, else roughness 0.7.
 - `solid(color, roughness = 0.9)` — upholstered bodies and anything plain.
 - `vertexColor({ roughness = 0.85 })` — white `vertexColors` material, `userData.role = 'decor'` (W4): one role, at most one per item, counted in the 4 draw calls. It carries every small multi-coloured part (books, objects, bins, laptop, pen cup, desk inlay), coloured with `paintVertices` / `buildDecor`. Shader patterns cannot decorate it. The calm test reads its vertex colours.
+- `emissive(hex, { intensity = 1 })` — `color` and `emissive` = hex, `emissiveIntensity` = intensity, roughness 0.9, `userData.role = 'emissive'`, `userData.glow = intensity` (V2). Bulbs, opal globes, shade insides. At most one per item, never folded into another role, always its own draw call (the 5th, see Budgets). Pass a calm hex (`warmWhite(kelvin)` or a picker colour): the calm scan reads non-black `material.emissive`.
+- `mirror({ color, roughness = 0.12, metalness = 0.35 })` — pale glossy slightly metallic grey, `userData.role = 'mirror'` (V13). One of the 4 ordinary roles (not glass); there is no environment map. Wardrobe mirror doors.
 
-Create a fresh material per item per role (merge groups by material identity). Pattern textures are cached and ref-counted; `disposeObject` releases them, so never call `texture.dispose()` yourself. Planned roles: `glass`, `emissive`.
+Module-level wrappers in `materials.js` (they mutate and return the material; factory signatures stay untouched):
+
+- `withGlow(material, color, intensity = 1)` — sets `emissive`, `emissiveIntensity` and `userData.glow` on any factory output (translucent lamp shades on `solid` / `pattern`). Program keys and everything else stay identical (unit test).
+- `asFloorLayer(material)` — `polygonOffset = true`, factor −1, units −4, `userData.floorLayer = true` (V6). Rug body, fringe and trim, so the rug draws over the floor and around furniture feet. The shadow depth pass ignores it; combine with `userData.noShadow` on parts of rugs thinner than 0.02 m.
+
+The app scales `emissiveIntensity = userData.glow × themeGlow` over every material that has `userData.glow` (day theme 1); generators only set `userData.glow` through these helpers. Display stands carry `userData.display = true` on their own material (V3).
+
+Create a fresh material per item per role (merge groups by material identity). Pattern textures are cached and ref-counted; `disposeObject` releases them, so never call `texture.dispose()` yourself. Planned role: `glass` (no wave-3 user).
 
 ### Shader patterns (`src/core/patterns.js`)
 
@@ -231,7 +251,7 @@ GLSL injected into `MeshStandardMaterial` with `onBeforeCompile` (flat shading, 
 
 | Metric | Budget | Chair baseline (500 seeds, Node, after the curvy-foot and thin-bar fixes) |
 |---|---|---|
-| Draw calls after merge | ≤ 4 (≤ 6 with emissive/glass) | max 3 |
+| Draw calls after merge | ≤ 4 ordinary roles; + 1 `emissive` = **5** (V2); the plan's 6th slot (glass) stays unused in wave 3. Lamp ≤ 5, plant ≤ 3, rug ≤ 3, wardrobe ≤ 4 | max 3 |
 | Triangles | ≤ 6k | p50 2.6k · p95 4.2k · max 5.4k (classic max 5.4k, curvy max 1.8k) |
 | Build time | ≤ 4 ms median (browser) | Node p50 2.8 ms · p95 5.1 ms |
 | Textures | 64×64, shared per pattern+palette key | cached (ref-counted) |
@@ -240,6 +260,8 @@ GLSL injected into `MeshStandardMaterial` with `onBeforeCompile` (flat shading, 
 Measure with `npm run metrics` (chair only until the registry exists).
 
 No exceptions for fills and soft goods (W3): shelf contents stop at `frameTrisMax(style) + used + next > 5800` (`layoutShelfContents` `budget`), desk props take a fixed 700-tri allowance, bed soft goods stay ≤ 2.75k (`drapeSheet` throws above 900 per call, `pillow` costs `4·grid² + 8·grid`).
+
+Wave 3 (V2, V7): the triangle budget stays 6k for every item; R3a (see Conventions) only lets silhouette parts spend more of it. The emissive role is the only reason to go above 4 draw calls; a translucent shade glowing via `withGlow` stays inside its own ordinary role and costs no extra draw. Foliage stops at `5800 − potTris − standTris` like shelf contents.
 
 ## Do / don't
 

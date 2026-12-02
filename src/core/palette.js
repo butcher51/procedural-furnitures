@@ -153,11 +153,84 @@ export const PAINTS = [
 
 const PAINT_WEIGHTS = PAINTS.map((p) => [p, p.w]);
 
-export function paintColor(r) {
-  const paint = weightedPick(r, PAINT_WEIGHTS);
+function paintWeights(weights) {
+  if (!weights) return PAINT_WEIGHTS;
+  const entries = PAINTS.map((p) => [p, weights[p.name] ?? 0]).filter(([, w]) => w > 0);
+  if (entries.length === 0) throw new Error(`paintColor: no paint has a positive weight in ${JSON.stringify(weights)}`);
+  return entries;
+}
+
+export function paintColor(r, { weights } = {}) {
+  const paint = weightedPick(r, paintWeights(weights));
   const h = paint.h + r.range(-0.012, 0.012);
   const l = paint.l + r.range(-0.04, 0.04);
   return { name: paint.name, ...capSaturation(h, paint.s, l) };
+}
+
+export const FOLIAGE = [
+  { name: 'forest', family: 'deep', h: 0.36, s: 0.2, l: 0.3 },
+  { name: 'jungle', family: 'deep', h: 0.41, s: 0.22, l: 0.36 },
+  { name: 'leaf', family: 'fresh', h: 0.29, s: 0.15, l: 0.42 },
+  { name: 'spring', family: 'fresh', h: 0.24, s: 0.16, l: 0.5 },
+  { name: 'sage', family: 'grey', h: 0.26, s: 0.1, l: 0.54 },
+  { name: 'eucalyptus', family: 'grey', h: 0.42, s: 0.12, l: 0.56 },
+  { name: 'agave', family: 'blue', h: 0.47, s: 0.21, l: 0.48 },
+  { name: 'glaucous', family: 'blue', h: 0.52, s: 0.25, l: 0.58 },
+  { name: 'moss', family: 'moss', h: 0.2, s: 0.22, l: 0.36 },
+  { name: 'lichen', family: 'moss', h: 0.17, s: 0.15, l: 0.46 },
+  { name: 'cream', family: 'variegation', h: 0.13, s: 0.73, l: 0.84 },
+  { name: 'lime', family: 'variegation', h: 0.2, s: 0.24, l: 0.66 },
+];
+
+export const FOLIAGE_FAMILIES = [...new Set(FOLIAGE.map((tone) => tone.family))];
+
+export const FOLIAGE_JITTER = { h: 0.01, l: 0.04 };
+
+const LEAF_GREENS = FOLIAGE.filter((tone) => tone.family !== 'variegation');
+
+function foliageTones(family) {
+  if (family === undefined) return LEAF_GREENS;
+  const tones = FOLIAGE.filter((tone) => tone.family === family);
+  if (tones.length === 0) throw new Error(`pickFoliage: unknown family '${family}'`);
+  return tones;
+}
+
+export function pickFoliage(r, { family } = {}) {
+  const tone = r.pick(foliageTones(family));
+  const h = wrap(tone.h + r.range(-FOLIAGE_JITTER.h, FOLIAGE_JITTER.h));
+  const l = tone.l + r.range(-FOLIAGE_JITTER.l, FOLIAGE_JITTER.l);
+  return { name: tone.name, family: tone.family, h, s: tone.s, l, hex: hsl(h, tone.s, l) };
+}
+
+const WARM_WHITE_MIX = 0.55;
+
+function blackbodyRgb(kelvin) {
+  const t = clamp(kelvin, 1000, 40000) / 100;
+  const red = t <= 66 ? 255 : 329.698727446 * (t - 60) ** -0.1332047592;
+  const green = t <= 66 ? 99.4708025861 * Math.log(t) - 161.1195681661 : 288.1221695283 * (t - 60) ** -0.0755148492;
+  const blue = t >= 66 ? 255 : t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307;
+  return [red, green, blue].map((c) => clamp(c, 0, 255) / 255);
+}
+
+const byteHex = (c) => Math.round(clamp(c, 0, 1) * 255).toString(16).padStart(2, '0');
+
+function mixTowardWhite(rgb, amount) {
+  const [r, g, b] = rgb.map((c) => c + (1 - c) * amount);
+  return `#${byteHex(r)}${byteHex(g)}${byteHex(b)}`;
+}
+
+export function warmWhite(kelvin) {
+  const rgb = blackbodyRgb(kelvin);
+  const hex = mixTowardWhite(rgb, WARM_WHITE_MIX);
+  if (colourIsCalm(hex)) return hex;
+  let calm = 1;
+  let loud = WARM_WHITE_MIX;
+  for (let i = 0; i < 14; i++) {
+    const mid = (calm + loud) / 2;
+    if (colourIsCalm(mixTowardWhite(rgb, mid))) calm = mid;
+    else loud = mid;
+  }
+  return mixTowardWhite(rgb, calm);
 }
 
 export const ACCENT_MODES = ['analogous', 'complement', 'warm', 'tonal'];

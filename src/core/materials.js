@@ -97,5 +97,30 @@ export function createMaterials({ textureFactory = null } = {}) {
       material.userData.role = 'decor';
       return material;
     },
+    emissive(color, { intensity = 1 } = {}) {
+      const material = withGlow(standard({ color, roughness: 0.9 }), color, intensity);
+      material.userData.role = 'emissive';
+      return material;
+    },
+    mirror({ color, roughness = 0.12, metalness = 0.35 }) {
+      const material = standard({ color, roughness, metalness });
+      material.userData.role = 'mirror';
+      return material;
+    },
   };
+}
+
+export function withGlow(material, color, intensity = 1) {
+  material.emissive.set(color);
+  material.emissiveIntensity = intensity;
+  material.userData.glow = intensity;
+  return material;
+}
+
+export function asFloorLayer(material) {
+  material.polygonOffset = true;
+  material.polygonOffsetFactor = -1;
+  material.polygonOffsetUnits = -4;
+  material.userData.floorLayer = true;
+  return material;
 }

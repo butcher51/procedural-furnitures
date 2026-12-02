@@ -19,7 +19,14 @@ import {
   PAINTS,
   shade,
   swatch,
+  FOLIAGE,
+  FOLIAGE_FAMILIES,
+  FOLIAGE_JITTER,
+  pickFoliage,
+  warmWhite,
+  hexToRgb,
 } from '../../src/core/palette.js';
+import { weightedPick } from '../../src/core/rng.js';
 
 const REVIEW_NEON = ['#4dcb51', '#c8cb4d', '#4da9cb', '#4d66cb', '#27c96d', '#5438bd', '#3b55ce', '#54d9c4', '#b92a5c', '#d745d0', '#b02dad', '#41b32f', '#d64ea7', '#5b8ada', '#9ea736'];
 const CALM = ['#2a2a2c', '#efefea', '#a7abb0', '#f4f1ea', '#967b95', '#682b27', '#cfa759'];
@@ -123,4 +130,95 @@ test('WOODS keep the WOOD_TONES names and order, are calmer, and pickWood draws 
 
 test('frozen chair colour helpers are unchanged', () => {
   assert.deepEqual(WOOD_TONES[2], { name: 'cherry', h: 0.03, s: 0.5, l: 0.4 });
+});
+
+function wave2PaintColor(r) {
+  const paint = weightedPick(r, PAINTS.map((p) => [p, p.w]));
+  const h = paint.h + r.range(-0.012, 0.012);
+  const l = paint.l + r.range(-0.04, 0.04);
+  return { name: paint.name, ...capSaturation(h, paint.s, l) };
+}
+
+test('paintColor without weights is identical to the wave-2 code over 2,000 streams', () => {
+  for (let i = 0; i < 2000; i++) {
+    const a = createRng(`paint-${i}`);
+    const b = createRng(`paint-${i}`);
+    assert.deepEqual(paintColor(a), wave2PaintColor(b));
+    assert.deepEqual(paintColor(a, {}), wave2PaintColor(b));
+    assert.equal(a.next(), b.next());
+  }
+});
+
+test('weighted paintColor draws 3 values, returns only weighted paints and follows the weights', () => {
+  const weights = { 'dusty rose': 1, ochre: 1, cream: 1, terracotta: 1, navy: 0 };
+  const a = createRng('weighted-paint');
+  const b = createRng('weighted-paint');
+  const counts = {};
+  for (let i = 0; i < 2000; i++) {
+    const c = paintColor(a, { weights });
+    b.next();
+    b.next();
+    b.next();
+    assert.ok(weights[c.name] > 0, c.name);
+    assert.ok(colourIsCalm(c.hex), c.hex);
+    counts[c.name] = (counts[c.name] ?? 0) + 1;
+  }
+  assert.equal(a.next(), b.next());
+  for (const name of ['dusty rose', 'ochre', 'cream', 'terracotta']) assert.ok(Math.abs(counts[name] / 2000 - 0.25) <= 0.04, name);
+  const r = createRng('terracotta-only');
+  for (let i = 0; i < 100; i++) assert.equal(paintColor(r, { weights: { terracotta: 1 } }).name, 'terracotta');
+  assert.throws(() => paintColor(createRng('none'), { weights: { neon: 1 } }), /no paint has a positive weight/);
+});
+
+test('FOLIAGE tones stay calm over the full jitter in every family', () => {
+  assert.deepEqual(FOLIAGE_FAMILIES, ['deep', 'fresh', 'grey', 'blue', 'moss', 'variegation']);
+  for (const tone of FOLIAGE) {
+    for (let i = 0; i <= 10; i++) {
+      for (let k = 0; k <= 10; k++) {
+        const h = tone.h + FOLIAGE_JITTER.h * (i / 5 - 1);
+        const l = tone.l + FOLIAGE_JITTER.l * (k / 5 - 1);
+        assert.ok(colourIsCalm(hsl(h, tone.s, l)), `${tone.name} ${h} ${l}`);
+      }
+    }
+  }
+  assert.deepEqual(FOLIAGE.filter((t) => t.family === 'variegation').map((t) => t.name), ['cream', 'lime']);
+});
+
+test('pickFoliage draws exactly 3 values and keeps to its family', () => {
+  for (const family of [...FOLIAGE_FAMILIES, undefined]) {
+    const a = createRng(`foliage-${family}`);
+    const b = createRng(`foliage-${family}`);
+    const seen = new Set();
+    for (let i = 0; i < 300; i++) {
+      const c = pickFoliage(a, { family });
+      b.next();
+      b.next();
+      b.next();
+      if (family) assert.equal(c.family, family);
+      else assert.notEqual(c.family, 'variegation');
+      assert.equal(c.hex, hsl(c.h, c.s, c.l));
+      assert.ok(colourIsCalm(c.hex), c.hex);
+      seen.add(c.name);
+    }
+    assert.equal(a.next(), b.next());
+    const expected = FOLIAGE.filter((t) => (family ? t.family === family : t.family !== 'variegation')).length;
+    assert.equal(seen.size, expected, String(family));
+  }
+  assert.throws(() => pickFoliage(createRng('x'), { family: 'neon' }), /unknown family/);
+});
+
+test('warmWhite is calm, pure and grows warmer as the colour temperature falls', () => {
+  let previous = null;
+  for (let kelvin = 1800; kelvin <= 4000; kelvin += 50) {
+    const hex = warmWhite(kelvin);
+    assert.match(hex, /^#[0-9a-f]{6}$/);
+    assert.ok(colourIsCalm(hex), `${kelvin} ${hex}`);
+    assert.equal(warmWhite(kelvin), hex);
+    const [r, , b] = hexToRgb(hex);
+    assert.ok(r >= b, `${kelvin} ${hex}`);
+    if (previous !== null) assert.ok(b / r >= previous - 1e-9, `${kelvin} ${hex}`);
+    previous = b / r;
+  }
+  assert.ok(hexToRgb(warmWhite(2200))[2] < hexToRgb(warmWhite(3000))[2]);
+  for (const kelvin of [500, 1000, 6500, 10000, 50000]) assert.ok(colourIsCalm(warmWhite(kelvin)), String(kelvin));
 });
