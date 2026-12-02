@@ -37,7 +37,7 @@ function createSink() {
   return { emit, geometries };
 }
 
-export function ringSlab({ outline, thickness, edgeRadius, zones, cap, profile = null }) {
+export function ringSlab({ outline, thickness, edgeRadius, zones, cap, profile = null, rimId = null }) {
   const count = outline.points.length;
   const sink = createSink();
   const normalAt = (i) => outline.normals[i];
@@ -52,7 +52,7 @@ export function ringSlab({ outline, thickness, edgeRadius, zones, cap, profile =
   const first = zones[0];
   const topAtRim = heightAt(first, edgeRadius);
   const er = Math.min(edgeRadius, 0.95 * first.to, 0.9 * topAtRim);
-  const firstId = first.id;
+  const firstId = rimId ?? first.id;
 
   const strip = (id, a, b, hintAt) => {
     for (let i = 0; i < count; i++) {
@@ -80,7 +80,7 @@ export function ringSlab({ outline, thickness, edgeRadius, zones, cap, profile =
     }
     distances.push(zone.to);
     const stations = distances.map((d, index) => {
-      const jitter = zone.jitter && index > 0 ? (i) => zone.jitter.amp * (hash01(zone.jitter.seed, k * 64 + index, i) - 0.5) : null;
+      const jitter = zone.jitter && index > 0 && index < distances.length - 1 ? (i) => zone.jitter.amp * (hash01(zone.jitter.seed, k * 64 + index, i) - 0.5) : null;
       return { d, y: heightAt(zone, d), verts: ringAt(d, heightAt(zone, d), jitter) };
     });
     return { zone, stations };

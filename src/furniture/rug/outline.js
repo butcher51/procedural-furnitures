@@ -3,7 +3,7 @@ const EPSILON = 1e-9;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-function roundRectRing(hx, hz, corner, steps) {
+function roundRectRing(hx, hz, corner, steps, sideCounts = [0, 0, 0, 0]) {
   const c = clamp(corner, 0, Math.min(hx, hz));
   const centres = [
     [hx - c, hz - c],
@@ -21,8 +21,26 @@ function roundRectRing(hx, hz, corner, steps) {
       points.push([cx + c * nx, cz + c * nz]);
       normals.push([nx, nz]);
     }
+    const next = centres[(quarter + 1) % 4];
+    const sideAngle = (quarter + 1) * (Math.PI / 2);
+    const nx = Math.cos(sideAngle);
+    const nz = Math.sin(sideAngle);
+    const from = [cx + c * nx, cz + c * nz];
+    const to = [next[0] + c * nx, next[1] + c * nz];
+    for (let k = 1; k <= sideCounts[quarter]; k++) {
+      const t = k / (sideCounts[quarter] + 1);
+      points.push([from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t]);
+      normals.push([nx, nz]);
+    }
   });
   return { points, normals };
+}
+
+function sideCountsFor(hx, hz, corner, spacing) {
+  if (!spacing) return [0, 0, 0, 0];
+  const c = clamp(corner, 0, Math.min(hx, hz));
+  const lengths = [2 * (hx - c), 2 * (hz - c), 2 * (hx - c), 2 * (hz - c)];
+  return lengths.map((length) => Math.max(0, Math.ceil(length / spacing) - 1));
 }
 
 function keepMask(points) {
@@ -78,9 +96,10 @@ function offsetRing(ring, d) {
 }
 
 export function outlinePoints(outline, steps) {
-  const { shape, hx, hz, corner = 0 } = outline;
+  const { shape, hx, hz, corner = 0, sideSpacing = 0, insetCornerFloor = 0 } = outline;
   if (shape === 'roundRect') {
-    const base = roundRectRing(hx, hz, corner, steps);
+    const sideCounts = sideCountsFor(hx, hz, corner, sideSpacing);
+    const base = roundRectRing(hx, hz, corner, steps, sideCounts);
     const keep = keepMask(base.points);
     const pick = (list) => list.filter((_, i) => keep[i]);
     return {
@@ -88,7 +107,7 @@ export function outlinePoints(outline, steps) {
       normals: pick(base.normals),
       inset(d) {
         const depth = clamp(d, 0, Math.min(hx, hz));
-        const ring = roundRectRing(hx - depth, hz - depth, Math.max(corner - depth, 0), steps);
+        const ring = roundRectRing(hx - depth, hz - depth, Math.max(corner - depth, insetCornerFloor), steps, sideCounts);
         return { points: pick(ring.points), normals: pick(ring.normals) };
       },
     };
@@ -113,6 +132,8 @@ export function rugOutline(p) {
     lobes: p.lobes,
     lobePhase: p.lobePhase,
     steps: p.outlineSteps,
+    sideSpacing: p.style === 'shag' ? 0.07 : 0,
+    insetCornerFloor: p.style === 'braided' ? 0.8 * p.coilPitch : p.style === 'shag' ? 0.1 : 0,
   };
 }
 

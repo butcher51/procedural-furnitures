@@ -13,7 +13,7 @@ const COIL_CONTRAST = 0.06;
 const BAND_LIFT = 0.002;
 const BAND_BEVEL = 0.003;
 const BAND_MARGIN = 0.001;
-const SHAG_CENTRE_MARGIN = 0.03;
+const SHAG_CENTRE_MARGIN = 0.14;
 const COS45 = Math.SQRT1_2;
 
 const six = (v) => Math.round(v * 1e6) / 1e6;
@@ -48,6 +48,13 @@ export function rugZones(p) {
   }
   if (zones.length === 0) zones.push({ id: 'field', to: six(p.edgeRadius * 1.06), lift: 0 });
   return { zones, cap: { id: 'field', lift: 0 }, profile: null };
+}
+
+export function rimRole(p, zones) {
+  if (p.style === 'braided' || zones[0].id !== 'field') return null;
+  const spec = fieldSpec(p);
+  const wraps = spec && (spec.kind !== 'ornament' || spec.motif !== 'plain') && ['ornament', 'dots', 'floral'].includes(spec.kind);
+  return wraps ? 'trim' : null;
 }
 
 export function coilColours(p) {
@@ -108,6 +115,7 @@ export function buildRug(p, kit) {
   const outline = rugOutline(p);
   const { zones, cap, profile } = rugZones(p);
   const geometries = ringSlab({
+    rimId: rimRole(p, zones),
     outline: outlinePoints(outline, outline.steps),
     thickness: p.thickness,
     edgeRadius: p.edgeRadius,

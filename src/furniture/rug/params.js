@@ -8,6 +8,8 @@ export const KINDS = { rect: 0.45, runner: 0.2, round: 0.2, oval: 0.15 };
 export const MAX_LIGHTNESS = 0.78;
 export const MIN_BORDER_CONTRAST = 0.1;
 export const MIN_COIL_SPAN = 0.15;
+export const MAX_SHAG_LIGHTNESS = 0.7;
+const MIN_CORNER_CONTRAST = 0.12;
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -59,7 +61,7 @@ const CURVED_EDGES = {
   modern: { serged: 0.6, none: 0.4 },
 };
 const FIELD_MOTIFS = {
-  persian: { medallion: 0.55, diamond: 0.25, floral: 0.2 },
+  persian: { medallion: 0.6, diamond: 0.3, floral: 0.1 },
   kilim: { diamond: 0.5, stripes: 0.3, medallion: 0.2 },
   braided: { coils: 1 },
   shag: { none: 0.7, rings: 0.15, stripes: 0.15 },
@@ -137,7 +139,7 @@ function sizeParams(style, kind, r) {
   const pebble = outlineShape === 'pebble';
   const wobbleFraction = Math.min(lerp(0.03, 0.08, wobbleU), 0.55 / (lobes * lobes));
   const edgeRadius = style === 'shag' ? mm(0.6 * thickness) : mm(clamp(thickness * lerp(0.35, 0.5, radiusU), 0.002, 0.45 * thickness));
-  const outlineSteps = outlineShape === 'roundRect' ? cornerStepsFor(corner, Math.min(hx, hz)) : pebble ? 56 : 40;
+  const outlineSteps = outlineShape === 'roundRect' ? cornerStepsFor(corner, Math.min(hx, hz)) : pebble ? 56 : style === 'shag' ? 64 : 40;
 
   return {
     length,
@@ -171,7 +173,8 @@ function edgeParams(style, kind, size, r) {
   const sergeLift = r.range(0.0005, 0.0015);
 
   const curved = kind === 'round' || kind === 'oval';
-  const edgeKind = weightsAt(kindU, (curved ? CURVED_EDGES : STRAIGHT_EDGES)[style]);
+  const edgeTable = style === 'persian' && kind === 'runner' ? { fringe: 1 } : (curved ? CURVED_EDGES : STRAIGHT_EDGES)[style];
+  const edgeKind = weightsAt(kindU, edgeTable);
   const fringed = edgeKind === 'fringe' || edgeKind === 'tassels';
   const tassels = edgeKind === 'tassels';
   const span = 2 * (size.hz - size.corner);
@@ -215,7 +218,8 @@ function layoutParams(style, size, edge, r) {
 
   const { hx, hz, thickness, outlineShape } = size;
   const circle = isCircle(size);
-  let limit = hz - (circle ? 0.3 : 0.2);
+  const narrow = hx / hz >= 2.5;
+  let limit = hz - (circle ? 0.3 : narrow ? 0.13 : 0.2);
   if (outlineShape !== 'roundRect') limit = Math.min(limit, (0.9 * hz * hz) / hx);
 
   let guardCount = style === 'persian' ? weightsAt(guardU, { 2: 0.6, 1: 0.3, 0: 0.1 }) * 1 : style === 'kilim' ? weightsAt(guardU, { 0: 0.6, 1: 0.4 }) * 1 : 0;
@@ -225,7 +229,23 @@ function layoutParams(style, size, edge, r) {
   else if (style === 'kilim') border = borderU < 0.5 ? 0 : lerp(0.06, 0.12, borderV);
   else if (style === 'modern') border = borderU < 0.5 ? 0 : lerp(0.04, 0.1, borderV);
   if (border > 0) border = clamp(border, 0.08, 0.3);
-  border = Math.min(border, limit - edge.edgeInset - guardCount * guardWidth);
+  const available = limit - edge.edgeInset;
+  if (border > 0) {
+    const target = border;
+    let fitted = false;
+    for (let count = guardCount; count >= 0 && !fitted; count--) {
+      if (target <= available - count * guardWidth) {
+        guardCount = count;
+        border = target;
+        fitted = true;
+      }
+    }
+    if (!fitted) {
+      guardCount = 0;
+      border = Math.min(target, available);
+    }
+    if (guardCount === 0) guardWidth = 0;
+  }
   if (border < 0.06) {
     border = 0;
     if (style !== 'persian') {
@@ -250,9 +270,9 @@ function layoutParams(style, size, edge, r) {
     fieldHz: round(hz - fieldInset),
     coilPitch: braided ? round(minHalf / coilCount, 0.0001) : 0,
     coilCount,
-    coilRidge: braided ? mm(lerp(0.25, 0.45, ridgeU) * thickness) : 0,
+    coilRidge: braided ? mm(lerp(0.35, 0.6, ridgeU) * thickness) : 0,
     pileStep: style === 'shag' ? round(lerp(0.06, 0.1, stepU), 0.001) : 0,
-    pileJitter: style === 'shag' ? mm(lerp(0.15, 0.35, jitterU) * thickness) : 0,
+    pileJitter: style === 'shag' ? mm(lerp(0.25, 0.35, jitterU) * thickness) : 0,
     innerBandGap: bound ? mm(lerp(0.01, 0.04, gapU)) : 0,
     innerBandWidth: bound ? mm(lerp(0.006, 0.02, bandU)) : 0,
     pileSeed,
@@ -261,8 +281,8 @@ function layoutParams(style, size, edge, r) {
 
 const WARM_FIELDS = ['oxblood', 'terracotta'];
 
-function capLight(c) {
-  return c.l > MAX_LIGHTNESS ? shade(c, MAX_LIGHTNESS - c.l) : c;
+function capLight(c, max = MAX_LIGHTNESS) {
+  return c.l > max ? shade(c, max - c.l) : c;
 }
 
 function separate(field, border) {
@@ -271,6 +291,14 @@ function separate(field, border) {
     if (Math.abs(candidate.l - field.l) >= MIN_BORDER_CONTRAST + 0.01 && candidate.l <= MAX_LIGHTNESS) return candidate;
   }
   return border;
+}
+
+function contrastWith(colour, border) {
+  for (const dl of [0, 0.15, -0.15, 0.3, -0.3]) {
+    const candidate = dl === 0 ? colour : shade(colour, dl);
+    if (Math.abs(candidate.l - border.l) >= MIN_CORNER_CONTRAST) return candidate;
+  }
+  return colour;
 }
 
 function ivory(r) {
@@ -357,7 +385,7 @@ function paletteParams(style, r) {
     field = fabricColor(r, { mood: moodU < 0.5 ? 'muted' : moodU < 0.8 ? 'bold' : 'neutral' });
     const mode = HARMONY_MODES[Math.min(HARMONY_MODES.length - 1, Math.floor(r.next() * HARMONY_MODES.length))];
     border = harmoniousSecondary(field, mode);
-    motifs = [accentColor(r, field), harmoniousSecondary(field, 'dark'), shade(field, 0.15)];
+    motifs = [harmoniousSecondary(field, 'analogous'), harmoniousSecondary(field, 'dark'), shade(field, 0.15)];
     trim = shade(field, -0.2);
     trimName = 'fabric';
   }
@@ -376,14 +404,16 @@ function paletteParams(style, r) {
       trimName,
     };
   }
-  const cappedField = capLight(field);
-  const cappedBorder = separate(cappedField, capLight(border));
+  const maxField = style === 'shag' ? MAX_SHAG_LIGHTNESS : MAX_LIGHTNESS;
+  const cappedField = capLight(field, maxField);
+  const cappedBorder = separate(cappedField, capLight(border, maxField));
+  const [, second, third] = style === 'persian' ? motifs.map((m) => contrastWith(m, cappedBorder)) : motifs;
   return {
     fieldColor: cappedField.hex,
     borderColor: cappedBorder.hex,
     motifColor: motifs[0].hex,
-    motifColor2: motifs[1].hex,
-    motifColor3: motifs[2].hex,
+    motifColor2: second.hex,
+    motifColor3: third.hex,
     trimColor: trim.hex,
     fieldName,
     borderName,
@@ -408,7 +438,7 @@ function patternParams(style, kind, layout, r) {
   const patternSeed = r.int(0, 9999);
 
   let fieldMotif = weightsAt(motifU, FIELD_MOTIFS[style]);
-  if (style === 'shag' && fieldMotif === 'rings' && kind !== 'round') fieldMotif = 'none';
+  if (fieldMotif === 'rings' && kind !== 'round') fieldMotif = style === 'shag' ? 'none' : 'lattice';
   const borderMotif = style === 'persian' && layout.borderWidth > 0 ? weightsAt(borderU, { none: 0.45, dots: 0.25, floral: 0.3 }) : 'none';
 
   const spacingRanges = {
@@ -431,19 +461,18 @@ function patternParams(style, kind, layout, r) {
   const widthRange = widthRanges[fieldMotif];
   const bandedMotif = fieldMotif === 'diamond' || fieldMotif === 'medallion';
   const medallion = fieldMotif === 'medallion';
-  const repeat = medallion
-    ? clamp(Math.round((0.9 * layout.fieldHx) / layout.fieldHz), kind === 'runner' ? 2 : 1, 4)
-    : 0;
+  const repeat = medallion ? (kind === 'oval' || kind === 'round' ? 1 : clamp(Math.round((0.9 * layout.fieldHx) / layout.fieldHz), kind === 'runner' ? 2 : 1, 4)) : 0;
   const radiusBase = medallion ? Math.min((2 * layout.fieldHx) / repeat, 2 * layout.fieldHz) : 0;
   const stripes = fieldMotif === 'stripes';
   const irregularRanges = { kilim: [0.4, 1], bound: [0, 0.2], modern: [0, 0.3] };
   const irregularRange = irregularRanges[style];
 
+  const corners = medallion && style === 'persian' && kind === 'rect' && repeat === 1 && cornersU < 0.6;
   let steps = 0;
   if (style === 'kilim' && bandedMotif) steps = 3 + Math.floor(stepsU * 4);
   else if (style === 'persian' && medallion && stepsU >= 0.6) steps = 4 + Math.floor(stepsV * 3);
   let medallionShape = 'none';
-  if (medallion) medallionShape = style === 'kilim' ? 'stepped' : weightsAt(shapeU, { lozenge: 0.5, round: 0.3, stepped: 0.2 });
+  if (medallion) medallionShape = style === 'kilim' ? 'stepped' : weightsAt(shapeU, kind === 'round' || kind === 'oval' ? { round: 0.5, stepped: 0.3, lozenge: 0.2 } : { lozenge: 0.5, round: 0.3, stepped: 0.2 });
   if (medallionShape === 'stepped' && steps === 0) steps = 4;
 
   return {
@@ -454,9 +483,9 @@ function patternParams(style, kind, layout, r) {
     motifSteps: steps,
     motifNested: bandedMotif ? nested : 0,
     medallionShape,
-    medallionRadius: medallion ? round(lerp(0.24, 0.36, radiusU) * radiusBase, 0.005) : 0,
+    medallionRadius: medallion ? round(lerp(0.24, 0.36, radiusU) * radiusBase * (corners ? 0.8 : 1), 0.005) : 0,
     medallionRepeat: repeat,
-    medallionCorners: medallion && style === 'persian' && kind === 'rect' && repeat === 1 && cornersU < 0.6,
+    medallionCorners: corners,
     stripeAxis: stripes ? (kind === 'runner' ? 'x' : axisU < 0.75 ? 'x' : 'z') : null,
     stripeIrregular: stripes && irregularRange ? round(lerp(irregularRange[0], irregularRange[1], irregularU), 0.01) : 0,
     coilOrder: style === 'braided' ? (orderU < 0.6 ? 'banded' : 'random') : 'none',

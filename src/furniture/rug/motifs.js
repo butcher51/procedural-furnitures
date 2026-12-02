@@ -55,6 +55,7 @@ export function fieldSpec(p) {
         kind: 'floral',
         colors: [p.fieldColor, p.motifColor, p.motifColor2, shade(swatch(p.fieldColor), 0.1).hex],
         spacing: p.motifSpacing,
+        size: 0.28,
         seed: p.patternSeed,
       };
     default:
