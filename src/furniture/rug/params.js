@@ -1,6 +1,7 @@
 import { rollStyle, rollCycle, weightedPickAt } from '../../core/rng.js';
 import { pickLeather } from '../../core/color.js';
 import { HARMONY_MODES, accentColor, capSaturation, fabricColor, harmoniousSecondary, paintColor, shade } from '../../core/palette.js';
+import { patternSeed as patternSeedValue } from '../../core/patterns.js';
 
 export const STYLES = { persian: 0.22, kilim: 0.2, braided: 0.13, shag: 0.13, bound: 0.16, modern: 0.16 };
 export const KINDS = { rect: 0.45, runner: 0.2, round: 0.2, oval: 0.15 };
@@ -362,7 +363,7 @@ function paletteParams(style, r) {
     const modeU = r.next();
     border = shade(field, -0.12);
     motifs = [harmoniousSecondary(field, modeU < 0.5 ? 'light' : 'dark'), accentColor(r, field), shade(field, 0.1)];
-    trim = shade(field, -0.2);
+    trim = shade(field, -0.1);
     trimName = 'fabric';
   } else if (style === 'bound') {
     const h = r.range(0.09, 0.11);
@@ -421,6 +422,40 @@ function paletteParams(style, r) {
   };
 }
 
+const DOT_FIT_STEPS = 48;
+const DOT_FIT_SPREAD = 0.15;
+
+function dotEdgeClearance(half, spacing, radius, phase) {
+  const wrap = (v) => v - Math.floor(v);
+  const toCentre = (edge) => Math.abs(wrap(edge / spacing + phase) - 0.5);
+  return Math.min(toCentre(half), toCentre(-half)) - radius;
+}
+
+function fitDotSpacing(base, radius, layout, patternSeed) {
+  const seed = patternSeedValue(patternSeed);
+  const phaseX = (seed * 17) % 1;
+  const phaseZ = (seed * 31) % 1;
+  let best = base;
+  let bestScore = -Infinity;
+  for (let i = 0; i <= DOT_FIT_STEPS; i++) {
+    const spacing = round(base * (1 - DOT_FIT_SPREAD + (2 * DOT_FIT_SPREAD * i) / DOT_FIT_STEPS), 0.001);
+    const clearance = Math.min(dotEdgeClearance(layout.fieldHx, spacing, radius, phaseX), dotEdgeClearance(layout.fieldHz, spacing, radius, phaseZ));
+    const score = Math.min(clearance, 0) * 100 - Math.abs(spacing - base);
+    if (score > bestScore) {
+      bestScore = score;
+      best = spacing;
+    }
+  }
+  return best;
+}
+
+function motifSpacing(fieldMotif, spacingRange, spacingU, widthRange, widthU, layout, patternSeed) {
+  if (!spacingRange) return 0;
+  const base = round(lerp(spacingRange[0], spacingRange[1], spacingU), 0.005);
+  if (fieldMotif !== 'dots') return base;
+  return fitDotSpacing(base, lerp(widthRange[0], widthRange[1], widthU), layout, patternSeed);
+}
+
 function patternParams(style, kind, layout, r) {
   const motifU = r.next();
   const borderU = r.next();
@@ -443,7 +478,7 @@ function patternParams(style, kind, layout, r) {
 
   const spacingRanges = {
     diamond: style === 'kilim' ? [0.2, 0.45] : [0.18, 0.4],
-    lattice: [0.14, 0.26],
+    lattice: [0.18, 0.28],
     stripes: [0.12, 0.5],
     rings: [0.1, 0.25],
     dots: [0.15, 0.3],
@@ -452,7 +487,7 @@ function patternParams(style, kind, layout, r) {
   const widthRanges = {
     diamond: [0.06, 0.18],
     medallion: [0.06, 0.18],
-    lattice: [0.08, 0.14],
+    lattice: [0.12, 0.18],
     stripes: [0.2, 0.6],
     rings: [0.3, 0.6],
     dots: [0.18, 0.3],
@@ -478,7 +513,7 @@ function patternParams(style, kind, layout, r) {
   return {
     fieldMotif,
     borderMotif,
-    motifSpacing: spacingRange ? round(lerp(spacingRange[0], spacingRange[1], spacingU), 0.005) : 0,
+    motifSpacing: motifSpacing(fieldMotif, spacingRange, spacingU, widthRange, widthU, layout, patternSeed),
     motifWidth: widthRange ? round(lerp(widthRange[0], widthRange[1], widthU), 0.005) : 0,
     motifSteps: steps,
     motifNested: bandedMotif ? nested : 0,

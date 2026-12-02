@@ -4,6 +4,8 @@ import { rollStyle, weightedPick } from '../../core/rng.js';
 import { clamp, lerp } from '../../core/math.js';
 import { ARC_HANG, BARE_HEIGHT, CAP_R, solveArmPose, mm } from './layout.js';
 
+const PALE_BODY = 0.6;
+const DARK_PLINTH = 0.3;
 export const STYLE_WEIGHTS = { table: 0.28, floor: 0.22, task: 0.16, arc: 0.14, pendant: 0.2 };
 
 const at = (u) => ({ next: () => u });
@@ -439,7 +441,9 @@ function generateFinish(g, p, palette) {
       : p.stand === 'gantry' ? pickU(uStand, { putty: 0.5, cream: 0.35, metal: 0.15 }) : 'none';
     const specFor = (finish) => standSpec(p, finish, { stoneColor, stoneName });
     const lightnessOf = (spec) => hexToHsl(spec.color).l;
-    const clashes = (spec) => p.stand === 'plinth' && [bodySpec, baseSpec].filter(Boolean).some((other) => Math.abs(lightnessOf(other) - lightnessOf(spec)) < 0.12);
+    const standParts = [bodySpec, baseSpec].filter(Boolean);
+    const paleParts = standParts.some((other) => lightnessOf(other) > PALE_BODY);
+    const clashes = (spec) => p.stand === 'plinth' && (standParts.some((other) => Math.abs(lightnessOf(other) - lightnessOf(spec)) < 0.12) || (paleParts && lightnessOf(spec) < DARK_PLINTH));
     const standFinish = p.stand === 'none' ? 'none' : [drawnStand, ...standOptions.filter((o) => o !== drawnStand)].find((o) => !clashes(specFor(o))) ?? drawnStand;
     const standSpecResolved = specFor(standFinish);
     const standResolvedFinish = standFinish;

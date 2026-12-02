@@ -49,7 +49,7 @@ export function fieldSpec(p) {
     case 'rings':
       return ornamentField(p, 'rings', { spacing: p.motifSpacing, width: p.motifWidth });
     case 'dots':
-      return { kind: 'dots', colors: [p.fieldColor, p.motifColor], spacing: p.motifSpacing, size: p.motifWidth, layout: 'offset', seed: p.patternSeed };
+      return { kind: 'dots', colors: [p.fieldColor, p.motifColor], spacing: p.motifSpacing, size: p.motifWidth, layout: 'grid', seed: p.patternSeed };
     case 'floral':
       return {
         kind: 'floral',

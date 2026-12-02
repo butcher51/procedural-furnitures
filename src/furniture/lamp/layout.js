@@ -93,8 +93,10 @@ export function arcGeometry(p) {
     [xBase, baseTop - 0.02],
     [xBase, 0.55 * apex],
     [xBase + 0.35 * reach, apex],
-    [xBase + 0.78 * reach, apex - 0.06],
-    [xBase + 0.95 * reach, apex - 0.1],
+    [xBase + 0.72 * reach, apex - 0.03],
+    [xBase + reach - 0.04, apex - 0.1],
+    [xBase + reach, apex - 0.17],
+    [xBase + reach, apex - ARC_HANG + HANGER - 0.01],
   ];
   return { blockHalf, extent, xBase, xShade: xBase + reach, baseTop, apex, points };
 }
